@@ -8,6 +8,13 @@ import type {
   Departamento,
   AgenteEmpresarial,
   Equipe,
+  EmpresaRecord,
+  OrcamentoRecord,
+  ConectorRecord,
+  AgenteRuntimeRecord,
+  AgenteLifecycleEventRecord,
+  TaskRecord,
+  ExecutionRecord,
 } from '../src/types/platform.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -60,6 +67,13 @@ export function loadEnterpriseState(): EnterpriseDataState | null {
       departamentos: parsed.departamentos || [],
       agentesEmpresariais: parsed.agentesEmpresariais || [],
       equipes: parsed.equipes || [],
+      empresas: parsed.empresas || [],
+      orcamentos: parsed.orcamentos || [],
+      connectores: parsed.connectores || [],
+      agentesRuntime: parsed.agentesRuntime || [],
+      agenteLifecycleEvents: parsed.agenteLifecycleEvents || [],
+      tasks: parsed.tasks || [],
+      executions: parsed.executions || [],
     };
   } catch {
     return null;
@@ -101,6 +115,13 @@ export function saveEnterpriseState(state: EnterpriseDataState): void {
         state.departamentos?.length ? admin.from('departamentos').upsert(state.departamentos) : null,
         state.agentesEmpresariais?.length ? admin.from('agentes_empresariais').upsert(state.agentesEmpresariais) : null,
         state.equipes?.length ? admin.from('equipes').upsert(state.equipes) : null,
+        state.empresas?.length ? admin.from('empresas').upsert(state.empresas) : null,
+        state.orcamentos?.length ? admin.from('orcamentos').upsert(state.orcamentos) : null,
+        state.connectores?.length ? admin.from('connectores').upsert(state.connectores) : null,
+        state.agentesRuntime?.length ? admin.from('agentes_runtime').upsert(state.agentesRuntime) : null,
+        state.agenteLifecycleEvents?.length ? admin.from('agente_lifecycle_events').upsert(state.agenteLifecycleEvents) : null,
+        state.tasks?.length ? admin.from('tasks').upsert(state.tasks) : null,
+        state.executions?.length ? admin.from('executions').upsert(state.executions) : null,
       ].filter(Boolean));
       void results.then((settled) => {
         const failures = settled.filter((r) => r.status === 'rejected');
@@ -378,4 +399,363 @@ export function deleteEquipe(id: string): boolean {
   return true;
 }
 
-export type { RunRecord, ActivityRecord, Departamento, AgenteEmpresarial, Equipe };
+// ============================================================================
+// Empresas (organizacao / tenant)
+// ============================================================================
+
+export function listEmpresas(): EmpresaRecord[] {
+  const state = loadEnterpriseState();
+  if (!state) return [];
+  return state.empresas || [];
+}
+
+export function createEmpresa(
+  empresa: Omit<EmpresaRecord, 'id' | 'created_at' | 'updated_at'>,
+): EmpresaRecord {
+  const state = loadEnterpriseState();
+  if (!state) throw new Error('Enterprise state not initialized');
+  if (!state.empresas) state.empresas = [];
+  const id = `emp-${Date.now()}`;
+  const now = new Date().toISOString();
+  const newEmpresa: EmpresaRecord = { ...empresa, id, created_at: now, updated_at: now };
+  state.empresas.push(newEmpresa);
+  saveEnterpriseState(state);
+  return newEmpresa;
+}
+
+export function updateEmpresa(
+  id: string,
+  updates: Partial<Pick<EmpresaRecord, 'nome' | 'codigo' | 'cnpj' | 'email' | 'telefone' | 'plano' | 'status'>>,
+): EmpresaRecord | null {
+  const state = loadEnterpriseState();
+  if (!state || !state.empresas) return null;
+  const idx = state.empresas.findIndex((e) => e.id === id);
+  if (idx === -1) return null;
+  state.empresas[idx] = { ...state.empresas[idx], ...updates, updated_at: new Date().toISOString() };
+  saveEnterpriseState(state);
+  return state.empresas[idx];
+}
+
+export function deleteEmpresa(id: string): boolean {
+  const state = loadEnterpriseState();
+  if (!state || !state.empresas) return false;
+  const idx = state.empresas.findIndex((e) => e.id === id);
+  if (idx === -1) return false;
+  state.empresas.splice(idx, 1);
+  saveEnterpriseState(state);
+  return true;
+}
+
+// ============================================================================
+// Orcamentos (mapeado para tabela budgets)
+// ============================================================================
+
+export function listOrcamentos(empresaId?: string | null): OrcamentoRecord[] {
+  const state = loadEnterpriseState();
+  if (!state) return [];
+  const orcamentos = state.orcamentos || [];
+  if (!empresaId) return orcamentos;
+  return orcamentos.filter((o) => o.empresa_id === empresaId);
+}
+
+export function createOrcamento(
+  orcamento: Omit<OrcamentoRecord, 'id' | 'created_at' | 'updated_at'>,
+): OrcamentoRecord {
+  const state = loadEnterpriseState();
+  if (!state) throw new Error('Enterprise state not initialized');
+  if (!state.orcamentos) state.orcamentos = [];
+  const id = `orc-${Date.now()}`;
+  const now = new Date().toISOString();
+  const newOrcamento: OrcamentoRecord = { ...orcamento, id, created_at: now, updated_at: now };
+  state.orcamentos.push(newOrcamento);
+  saveEnterpriseState(state);
+  return newOrcamento;
+}
+
+export function updateOrcamento(
+  id: string,
+  updates: Partial<Pick<OrcamentoRecord, 'nome' | 'descricao' | 'periodo' | 'amount_cents' | 'spent_cents' | 'alert_threshold_pct' | 'data_quality' | 'status'>>,
+): OrcamentoRecord | null {
+  const state = loadEnterpriseState();
+  if (!state || !state.orcamentos) return null;
+  const idx = state.orcamentos.findIndex((o) => o.id === id);
+  if (idx === -1) return null;
+  state.orcamentos[idx] = { ...state.orcamentos[idx], ...updates, updated_at: new Date().toISOString() };
+  saveEnterpriseState(state);
+  return state.orcamentos[idx];
+}
+
+export function deleteOrcamento(id: string): boolean {
+  const state = loadEnterpriseState();
+  if (!state || !state.orcamentos) return false;
+  const idx = state.orcamentos.findIndex((o) => o.id === id);
+  if (idx === -1) return false;
+  state.orcamentos.splice(idx, 1);
+  saveEnterpriseState(state);
+  return true;
+}
+
+// ============================================================================
+// Conectores (tabela a criar via SQL Editor)
+// ============================================================================
+
+export function listConnectores(empresa_id?: string | null): ConectorRecord[] {
+  const state = loadEnterpriseState();
+  if (!state) return [];
+  const conectores = state.connectores || [];
+  if (!empresa_id) return conectores;
+  return conectores.filter((c) => c.empresa_id === empresa_id);
+}
+
+export function createConector(
+  conector: Omit<ConectorRecord, 'id' | 'created_at' | 'updated_at'>,
+): ConectorRecord {
+  const state = loadEnterpriseState();
+  if (!state) throw new Error('Enterprise state not initialized');
+  if (!state.connectores) state.connectores = [];
+  const id = `con-${Date.now()}`;
+  const now = new Date().toISOString();
+  const newConector: ConectorRecord = { ...conector, id, created_at: now, updated_at: now };
+  state.connectores.push(newConector);
+  saveEnterpriseState(state);
+  return newConector;
+}
+
+export function updateConector(
+  id: string,
+  updates: Partial<Pick<ConectorRecord, 'nome' | 'descricao' | 'tipo' | 'configuracao' | 'credenciais_armazenadas' | 'ativo' | 'empresa_id'>>,
+): ConectorRecord | null {
+  const state = loadEnterpriseState();
+  if (!state || !state.connectores) return null;
+  const idx = state.connectores.findIndex((c) => c.id === id);
+  if (idx === -1) return null;
+  state.connectores[idx] = { ...state.connectores[idx], ...updates, updated_at: new Date().toISOString() };
+  saveEnterpriseState(state);
+  return state.connectores[idx];
+}
+
+export function deleteConector(id: string): boolean {
+  const state = loadEnterpriseState();
+  if (!state || !state.connectores) return false;
+  const idx = state.connectores.findIndex((c) => c.id === id);
+  if (idx === -1) return false;
+  state.connectores.splice(idx, 1);
+  saveEnterpriseState(state);
+  return true;
+}
+
+// ============================================================================
+// Agentes runtime (migration 003) — esquema real do Supabase
+// ============================================================================
+
+export function listAgentesRuntime(): AgenteRuntimeRecord[] {
+  const state = loadEnterpriseState();
+  if (!state) return [];
+  return state.agentesRuntime || [];
+}
+
+export function createAgenteRuntime(
+  agente: Omit<AgenteRuntimeRecord, 'id' | 'createdAt' | 'updatedAt'>,
+): AgenteRuntimeRecord {
+  const state = loadEnterpriseState();
+  if (!state) throw new Error('Enterprise state not initialized');
+  if (!state.agentesRuntime) state.agentesRuntime = [];
+  const id = `agt-${Date.now()}`;
+  const now = new Date().toISOString();
+  const novo: AgenteRuntimeRecord = {
+    ...agente,
+    id,
+    createdAt: now,
+    updatedAt: now,
+    status: agente.status ?? 'ativo',
+    life_cycle_state: agente.life_cycle_state ?? 'CREATED',
+    capabilities: agente.capabilities ?? [],
+  };
+  state.agentesRuntime.push(novo);
+  saveEnterpriseState(state);
+  return novo;
+}
+
+export function updateAgenteRuntime(
+  id: string,
+  updates: Partial<
+    Pick<
+      AgenteRuntimeRecord,
+      | 'nome'
+      | 'slug'
+      | 'divisao'
+      | 'papel'
+      | 'departamento_id'
+      | 'status'
+      | 'capabilities'
+      | 'hermes_agent_id'
+      | 'hermes_profile_id'
+      | 'last_heartbeat_at'
+      | 'life_cycle_state'
+    >
+  >,
+): AgenteRuntimeRecord | null {
+  const state = loadEnterpriseState();
+  if (!state || !state.agentesRuntime) return null;
+  const idx = state.agentesRuntime.findIndex((a) => a.id === id);
+  if (idx === -1) return null;
+  state.agentesRuntime[idx] = {
+    ...state.agentesRuntime[idx],
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
+  saveEnterpriseState(state);
+  return state.agentesRuntime[idx];
+}
+
+export function deleteAgenteRuntime(id: string): boolean {
+  const state = loadEnterpriseState();
+  if (!state || !state.agentesRuntime) return false;
+  const idx = state.agentesRuntime.findIndex((a) => a.id === id);
+  if (idx === -1) return false;
+  state.agentesRuntime.splice(idx, 1);
+  saveEnterpriseState(state);
+  return true;
+}
+
+export function createAgenteLifecycleEvent(
+  evento: Omit<AgenteLifecycleEventRecord, 'id' | 'created_at'>,
+): AgenteLifecycleEventRecord {
+  const state = loadEnterpriseState();
+  if (!state) throw new Error('Enterprise state not initialized');
+  if (!state.agenteLifecycleEvents) state.agenteLifecycleEvents = [];
+  const id = `ev-${Date.now()}`;
+  const now = new Date().toISOString();
+  const novo: AgenteLifecycleEventRecord = { ...evento, id, created_at: now };
+  state.agenteLifecycleEvents.push(novo);
+  saveEnterpriseState(state);
+  return novo;
+}
+
+export function listAgenteLifecycleEvents(agente_id: string): AgenteLifecycleEventRecord[] {
+  const state = loadEnterpriseState();
+  if (!state) return [];
+  return (state.agenteLifecycleEvents || []).filter((e) => e.agente_id === agente_id);
+}
+
+// ============================================================================
+// Tarefas hierarquicas (migration 005) — esquema real do Supabase
+// ============================================================================
+
+export function listTasks(): TaskRecord[] {
+  const state = loadEnterpriseState();
+  if (!state) return [];
+  return state.tasks || [];
+}
+
+export function createTask(
+  tarefa: Omit<TaskRecord, 'id' | 'created_at' | 'updated_at'>,
+): TaskRecord {
+  const state = loadEnterpriseState();
+  if (!state) throw new Error('Enterprise state not initialized');
+  if (!state.tasks) state.tasks = [];
+  const id = `tsk-${Date.now()}`;
+  const now = new Date().toISOString();
+  const novo: TaskRecord = {
+    ...tarefa,
+    id,
+    created_at: now,
+    updated_at: now,
+    status: tarefa.status ?? 'planejada',
+    prioridade: tarefa.prioridade ?? 'media',
+  };
+  state.tasks.push(novo);
+  saveEnterpriseState(state);
+  return novo;
+}
+
+export function updateTask(
+  id: string,
+  updates: Partial<TaskRecord>,
+): TaskRecord | null {
+  const state = loadEnterpriseState();
+  if (!state || !state.tasks) return null;
+  const idx = state.tasks.findIndex((t) => t.id === id);
+  if (idx === -1) return null;
+  state.tasks[idx] = { ...state.tasks[idx], ...updates, updated_at: new Date().toISOString() };
+  saveEnterpriseState(state);
+  return state.tasks[idx];
+}
+
+export function deleteTask(id: string): boolean {
+  const state = loadEnterpriseState();
+  if (!state || !state.tasks) return false;
+  const idx = state.tasks.findIndex((t) => t.id === id);
+  if (idx === -1) return false;
+  state.tasks.splice(idx, 1);
+  saveEnterpriseState(state);
+  return true;
+}
+
+// ============================================================================
+// Execuções com heartbeat (migration 006) — esquema real do Supabase
+// ============================================================================
+
+export function listExecutions(): ExecutionRecord[] {
+  const state = loadEnterpriseState();
+  if (!state) return [];
+  return state.executions || [];
+}
+
+export function createExecution(
+  execucao: Omit<ExecutionRecord, 'id' | 'created_at' | 'updated_at'>,
+): ExecutionRecord {
+  const state = loadEnterpriseState();
+  if (!state) throw new Error('Enterprise state not initialized');
+  if (!state.executions) state.executions = [];
+  const id = `exe-${Date.now()}`;
+  const now = new Date().toISOString();
+  const novo: ExecutionRecord = {
+    ...execucao,
+    id,
+    created_at: now,
+    updated_at: now,
+    status: execucao.status ?? 'QUEUED',
+  };
+  state.executions.push(novo);
+  saveEnterpriseState(state);
+  return novo;
+}
+
+export function updateExecution(
+  id: string,
+  updates: Partial<ExecutionRecord>,
+): ExecutionRecord | null {
+  const state = loadEnterpriseState();
+  if (!state || !state.executions) return null;
+  const idx = state.executions.findIndex((e) => e.id === id);
+  if (idx === -1) return null;
+  state.executions[idx] = { ...state.executions[idx], ...updates, updated_at: new Date().toISOString() };
+  saveEnterpriseState(state);
+  return state.executions[idx];
+}
+
+export function deleteExecution(id: string): boolean {
+  const state = loadEnterpriseState();
+  if (!state || !state.executions) return false;
+  const idx = state.executions.findIndex((e) => e.id === id);
+  if (idx === -1) return false;
+  state.executions.splice(idx, 1);
+  saveEnterpriseState(state);
+  return true;
+}
+
+export type {
+  RunRecord,
+  ActivityRecord,
+  Departamento,
+  AgenteEmpresarial,
+  Equipe,
+  EmpresaRecord,
+  OrcamentoRecord,
+  ConectorRecord,
+  AgenteRuntimeRecord,
+  AgenteLifecycleEventRecord,
+  TaskRecord,
+  ExecutionRecord,
+};

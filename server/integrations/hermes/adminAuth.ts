@@ -16,7 +16,19 @@ export type PlatformPermission =
   | 'enterprise:projects:write'
   | 'enterprise:crm:write'
   | 'enterprise:finance:write'
-  | 'hermes:ops:write';
+  | 'hermes:ops:write'
+  | 'empresa:create'
+  | 'empresa:update'
+  | 'empresa:delete'
+  | 'conector:create'
+  | 'agente:create'
+  | 'agente:update'
+  | 'agente:delete'
+  | 'tarefa:create'
+  | 'tarefa:update'
+  | 'tarefa:delete'
+  | 'execucao:create'
+  | 'execucao:update';
 
 export interface WorkspaceActor {
   userId: string;
@@ -216,6 +228,27 @@ export function hasPermission(actor: WorkspaceActor, permission: PlatformPermiss
     case 'enterprise:finance:write':
       return actor.isAdmin && actor.role === 'Diretoria Executiva'
         || actor.role === 'Financeiro';
+    case 'read':
+      return actor.authenticated;
+    case 'execucao:update':
+      return actor.isAdmin && actor.role === 'Diretoria Executiva'
+        || actor.role === 'Gestor Operacional';
+    case 'empresa:create':
+    case 'empresa:update':
+    case 'empresa:delete':
+    case 'conector:create':
+      return actor.isAdmin && actor.role === 'Diretoria Executiva'
+        || actor.role === 'Gestor Operacional';
+    case 'agente:create':
+    case 'agente:update':
+    case 'agente:delete':
+    case 'tarefa:create':
+    case 'tarefa:update':
+    case 'tarefa:delete':
+    case 'execucao:create':
+    case 'execucao:update':
+      return actor.isAdmin && actor.role === 'Diretoria Executiva'
+        || actor.role === 'Gestor Operacional';
     default:
       return false;
   }

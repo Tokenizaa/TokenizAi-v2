@@ -1,5 +1,27 @@
-export function parseProfileList(output: string): Array<{ id: string; name: string; title?: string; role?: string; status: string }> {
-  const bots: Array<{ id: string; name: string; title?: string; role?: string; status: string }> = [];
+export function parseProfileList(output: string): Array<{
+  id: string;
+  name: string;
+  title?: string;
+  role?: string;
+  status: string;
+  key?: string;
+  slug?: string;
+  version?: string;
+  folderPath?: string;
+  source?: string;
+}> {
+  const bots: Array<{
+    id: string;
+    name: string;
+    title?: string;
+    role?: string;
+    status: string;
+    key?: string;
+    slug?: string;
+    version?: string;
+    folderPath?: string;
+    source?: string;
+  }> = [];
   const lines = output.split('\n');
   for (const line of lines) {
     // Parse table format: " ◆default         nvidia/nemotron-3.5-super-   running      —            —"
@@ -10,12 +32,18 @@ export function parseProfileList(output: string): Array<{ id: string; name: stri
       const model = match[2];
       const gatewayStatus = match[3];
       const alias = match[4] !== '—' ? match[4] : undefined;
+      const slug = alias || id;
       bots.push({
         id,
         name: alias || id,
         title: alias || undefined,
         role: model.includes('nemotron') ? 'Nemotron Agent' : 'Agent',
         status: gatewayStatus === 'running' ? 'connected' : 'disconnected',
+        key: slug,
+        slug,
+        version: undefined,
+        folderPath: undefined,
+        source: 'hermes-cli',
       });
     }
   }
@@ -37,7 +65,49 @@ export function parseKanbanJson(output: string): Array<{ id: string; title: stri
 
 export function parseCronList(output: string): Array<{ id: string; name: string; schedule: string; enabled: boolean }> {
   const routines: Array<{ id: string; name: string; schedule: string; enabled: boolean }> = [];
+  // Tentativa 1: output já é JSON (Hermes pode retornar JSON em versões recentes).
+  try {
+    const data = JSON.parse(output);
+    if (Array.isArray(data)) {
+      return data.map((t: any) => ({
+        id: String(t.id ?? t.name ?? ''),
+        name: String(t.name ?? t.id ?? ''),
+        schedule: String(t.schedule ?? t.cron ?? ''),
+        enabled: Boolean(t.enabled ?? t.active ?? true),
+      }));
+    }
+  } catch {
+    // segue para parse de tabela abaixo
+  }
+  // Tentativa 2: formato de tabela (linhas com colunas separadas por espacos ou pipes).
   const lines = output.split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('─') || trimmed.startsWith('┌') || trimmed.startsWith('└') || trimmed.includes('Name') || trimmed.includes('Schedule')) continue;
+    // Tenta separar por pipe ou por espacos multiples
+    const cells = trimmed
+      .split(/[│|]/)
+      .map((c) => c.trim())
+      .filter((c) => c.length > 0);
+    if (cells.length >= 3) {
+      routines.push({
+        id: cells[0],
+        name: cells[1],
+        schedule: cells[2],
+        enabled: (cells[3] ?? 'true').toLowerCase() !== 'false',
+      });
+    } else {
+      const spaced = trimmed.split(/\s{2,}/).map((c) => c.trim()).filter((c) => c.length > 0);
+      if (spaced.length >= 3) {
+        routines.push({
+          id: spaced[0],
+          name: spaced[1],
+          schedule: spaced[2],
+          enabled: (spaced[3] ?? 'true').toLowerCase() !== 'false',
+        });
+      }
+    }
+  }
   return routines;
 }
 

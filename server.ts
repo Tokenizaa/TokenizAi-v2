@@ -21,6 +21,13 @@ import type {
   ProjectStage,
   RunRecord,
   ActivityRecord,
+  EmpresaRecord,
+  OrcamentoRecord,
+  ConectorRecord,
+  AgenteRuntimeRecord,
+  AgenteLifecycleEventRecord,
+  TaskRecord,
+  ExecutionRecord,
 } from './src/types/platform.ts';
 import {
   issueNonAdminUserSession,
@@ -31,7 +38,10 @@ import {
 } from './server/integrations/hermes/adminAuth.ts';
 import { hermesGateway } from './server/integrations/hermes/index.ts';
 import { createHermesRouter } from './server/integrations/hermes/router.ts';
-import { loadEnterpriseState, saveEnterpriseState } from './server/persistence.ts';
+import {
+  loadEnterpriseState,
+  saveEnterpriseState,
+} from './server/persistence.ts';
 import { SupabaseRepository } from './server/supabase/repository.ts';
 import {
   authenticate,
@@ -94,6 +104,9 @@ async function loadEnterpriseStateFromSupabase(): Promise<EnterpriseDataState> {
         supabaseRepo.listEquipes(),
       ]);
 
+    // Novas colecoes (migrations 002-011) — persistencia via SupabaseRepository
+    // (tabelas empresas, budgets, connectores, agentes_runtime, agente_lifecycle_events, tasks, executions)
+
     // Recupera auditoria, runs e atividades separadamente (listas pode ser vazias)
     const [auditLogs, runs, activities] = await Promise.all([
       supabaseRepo.listAuditLogs(),
@@ -116,6 +129,13 @@ async function loadEnterpriseStateFromSupabase(): Promise<EnterpriseDataState> {
       departamentos,
       agentesEmpresariais,
       equipes,
+      empresas,
+      orcamentos,
+      connectores,
+      agentesRuntime,
+      agenteLifecycleEvents,
+      tasks,
+      executions,
     };
 
     // Anexa entregas e atividades de cada projeto (estao em tabelas separadas no Supabase)
@@ -1166,6 +1186,373 @@ export function buildApp(): express.Application {
     appendAudit(actor.name, 'Criou fluxo automatizado entre empresa e agentes', flow.name);
     await persistState(enterpriseState);
     res.status(201).json({ ok: true, automation: flow });
+  });
+
+  // ============================================================================
+  // Empresas (organizacao / tenant) — migracao 002
+  // ============================================================================
+  app.get('/api/empresas', requirePermission('read'), async (req: Request, res: Response) => {
+    const empresas = await supabaseRepo.listEmpresas();
+    res.json({ ok: true, empresas });
+  });
+
+  app.post('/api/empresas', requirePermission('empresa:create'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const { nome, codigo, cnpj, email, telefone, plano, status } = req.body as Partial<EmpresaRecord>;
+    if (!nome || !nome.trim()) {
+      res.status(400).json({ error: 'Nome da empresa e obrigatorio.' });
+      return;
+    }
+    if (!codigo || !codigo.trim()) {
+      res.status(400).json({ error: 'Codigo da empresa e obrigatorio.' });
+      return;
+    }
+    const existente = (await supabaseRepo.listEmpresas()).find((e) => e.codigo === codigo.trim());
+    if (existente) {
+      res.status(409).json({ error: 'Ja existe empresa com este codigo.' });
+      return;
+    }
+    const empresa = await supabaseRepo.createEmpresa({
+      nome: nome.trim(),
+      codigo: codigo.trim(),
+      cnpj: cnpj?.trim() || null,
+      email: email?.trim() || null,
+      telefone: telefone?.trim() || null,
+      plano: (plano || 'basico') as EmpresaRecord['plano'],
+      status: (status || 'ativa') as EmpresaRecord['status'],
+    });
+    appendAudit(actor.name, 'Criou empresa', empresa.codigo);
+    res.status(201).json({ ok: true, empresa });
+  });
+
+  app.get('/api/empresas/:id', requirePermission('read'), async (req: Request, res: Response) => {
+    const empresas = await supabaseRepo.listEmpresas();
+    const empresa = empresas.find((e) => e.id === req.params.id);
+    if (!empresa) {
+      res.status(404).json({ error: 'Empresa nao encontrada.' });
+      return;
+    }
+    res.json({ ok: true, empresa });
+  });
+
+  app.patch('/api/empresas/:id', requirePermission('empresa:update'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const empresa = await supabaseRepo.updateEmpresa(req.params.id, req.body as Partial<EmpresaRecord>);
+    if (!empresa) {
+      res.status(404).json({ error: 'Empresa nao encontrada.' });
+      return;
+    }
+    appendAudit(actor.name, 'Atualizou empresa', empresa.codigo);
+    res.json({ ok: true, empresa });
+  });
+
+  app.delete('/api/empresas/:id', requirePermission('empresa:delete'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const ok = await supabaseRepo.deleteEmpresa(req.params.id);
+    if (!ok) {
+      res.status(404).json({ error: 'Empresa nao encontrada.' });
+      return;
+    }
+    appendAudit(actor.name, 'Excluiu empresa', req.params.id, 'Segurança');
+    res.json({ ok: true });
+  });
+
+  // ============================================================================
+  // Orcamentos (migracao 009)
+  // ============================================================================
+  app.get('/api/orcamentos', requirePermission('read'), async (req: Request, res: Response) => {
+    const empresaId = (req.query.empresaId as string) || undefined;
+    const orcamentos = await supabaseRepo.listOrcamentos(empresaId);
+    const resumo = orcamentos.map((o: any) => ({
+      ...o,
+      restanteCents: o.amount_cents - o.spent_cents,
+      usoPct: o.amount_cents > 0 ? Math.round(((o.spent_cents / o.amount_cents) * 100) * 100) / 100 : 0,
+    }));
+    res.json({ ok: true, orcamentos: resumo });
+  });
+
+  app.post('/api/orcamentos', requirePermission('empresa:create'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const { empresaId, nome, descricao, periodo, amountCents, spentCents, alertThresholdPct, dataQuality, status } = req.body as Partial<OrcamentoRecord>;
+    if (!empresaId || !nome || !nome.trim()) {
+      res.status(400).json({ error: 'Empresa e nome do orcamento sao obrigatorios.' });
+      return;
+    }
+    const orcamento = await supabaseRepo.createOrcamento({
+      empresa_id: empresaId,
+      nome: nome.trim(),
+      descricao: descricao?.trim() || null,
+      periodo: (periodo || 'Mensal') as OrcamentoRecord['periodo'],
+      amount_cents: Number(amountCents) || 0,
+      spent_cents: Number(spentCents) || 0,
+      alert_threshold_pct: Number(alertThresholdPct) || 80,
+      data_quality: (dataQuality || 'nao_apurado') as OrcamentoRecord['data_quality'],
+      status: (status || 'ativo') as OrcamentoRecord['status'],
+    });
+    appendAudit(actor.name, 'Criou orcamento', orcamento.nome);
+    res.status(201).json({ ok: true, orcamento });
+  });
+
+  app.patch('/api/orcamentos/:id', requirePermission('empresa:update'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const orcamento = await supabaseRepo.updateOrcamento(req.params.id, req.body as Partial<OrcamentoRecord>);
+    if (!orcamento) {
+      res.status(404).json({ error: 'Orcamento nao encontrado.' });
+      return;
+    }
+    appendAudit(actor.name, 'Atualizou orcamento', orcamento.nome);
+    res.json({ ok: true, orcamento });
+  });
+
+  // ============================================================================
+  // Conectores (migracao 008)
+  // ============================================================================
+  app.get('/api/connectores', requirePermission('read'), async (req: Request, res: Response) => {
+    const empresaId = (req.query.empresaId as string) || undefined;
+    const conectores = await supabaseRepo.listConnectores(empresaId);
+    res.json({ ok: true, conectores });
+  });
+
+  app.post('/api/connectores', requirePermission('conector:create'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const { nome, descricao, tipo, configuracao, credenciaisArmazenadas, ativo, empresaId } = req.body as Partial<ConectorRecord>;
+    if (!nome || !nome.trim()) {
+      res.status(400).json({ error: 'Nome do conector e obrigatorio.' });
+      return;
+    }
+    if (!tipo || !['saas','api','webhook','banco_dados','email','telefone'].includes(tipo)) {
+      res.status(400).json({ error: 'Tipo de conector invalido.' });
+      return;
+    }
+    const conector = await supabaseRepo.createConector({
+      nome: nome.trim(),
+      descricao: descricao?.trim() || null,
+      tipo: tipo as ConectorRecord['tipo'],
+      configuracao: configuracao || {},
+      credenciais_armazenadas: Boolean(credenciaisArmazenadas),
+      ativo: ativo !== false,
+      empresa_id: empresaId || null,
+    });
+    appendAudit(actor.name, 'Criou conector', conector.nome);
+    res.status(201).json({ ok: true, conector });
+  });
+
+  // ============================================================================
+  // Agentes runtime (migration 003) — ponte Hermes
+  // ============================================================================
+  app.get('/api/agentes-runtime', requirePermission('read'), async (req: Request, res: Response) => {
+    const agentes = await supabaseRepo.listAgentesRuntime();
+    res.json({ ok: true, agentes });
+  });
+
+  app.post('/api/agentes-runtime', requirePermission('agente:create'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const {
+      nome, slug, divisao, papel, departamento_id, hermes_agent_id,
+      hermes_profile_id, status, life_cycle_state, capabilities,
+    } = req.body as Partial<AgenteRuntimeRecord>;
+    if (!nome || !nome.trim()) {
+      res.status(400).json({ error: 'Nome do agente e obrigatorio.' });
+      return;
+    }
+    const agente = await supabaseRepo.createAgenteRuntime({
+      nome: nome.trim(),
+      slug: slug || nome.trim().toLowerCase().replace(/\s+/g, '-'),
+      divisao: divisao?.trim() || null,
+      papel: papel?.trim() || null,
+      departamento_id: departamento_id?.trim() || null,
+      status: (status || 'ativo') as AgenteRuntimeRecord['status'],
+      life_cycle_state: (life_cycle_state || 'CREATED') as AgenteRuntimeRecord['life_cycle_state'],
+      capabilities: capabilities || [],
+    });
+    appendAudit(actor.name, 'Criou agente runtime', agente.nome);
+    await supabaseRepo.createAgenteLifecycleEvent({
+      agente_id: agente.id,
+      tipo: 'criado',
+      descricao: `Agente ${agente.nome} criado`,
+      detalhes: { slug: agente.slug },
+    });
+    res.status(201).json({ ok: true, agente });
+  });
+
+  app.get('/api/agentes-runtime/:id', requirePermission('read'), async (req: Request, res: Response) => {
+    const agentes = await supabaseRepo.listAgentesRuntime();
+    const agente = agentes.find((a) => a.id === req.params.id);
+    if (!agente) {
+      res.status(404).json({ error: 'Agente nao encontrado.' });
+      return;
+    }
+    const eventos = await supabaseRepo.listAgenteLifecycleEvents(agente.id);
+    res.json({ ok: true, agente, eventos });
+  });
+
+  app.patch('/api/agentes-runtime/:id', requirePermission('agente:update'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const agente = await supabaseRepo.updateAgenteRuntime(req.params.id, req.body as Partial<AgenteRuntimeRecord>);
+    if (!agente) {
+      res.status(404).json({ error: 'Agente nao encontrado.' });
+      return;
+    }
+    appendAudit(actor.name, 'Atualizou agente runtime', agente.nome);
+    res.json({ ok: true, agente });
+  });
+
+  app.delete('/api/agentes-runtime/:id', requirePermission('agente:delete'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const ok = await supabaseRepo.deleteAgenteRuntime(req.params.id);
+    if (!ok) {
+      res.status(404).json({ error: 'Agente nao encontrado.' });
+      return;
+    }
+    appendAudit(actor.name, 'Excluiu agente runtime', req.params.id, 'Segurança');
+    res.json({ ok: true });
+  });
+
+  app.post('/api/agentes-runtime/:id/lifecycle-event', requirePermission('agente:update'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const { agenteId } = req.params;
+    const { tipo, descricao, detalhes } = req.body as Partial<AgenteLifecycleEventRecord>;
+    if (!tipo) {
+      res.status(400).json({ error: 'Tipo do evento e obrigatorio.' });
+      return;
+    }
+    const agentes = await supabaseRepo.listAgentesRuntime();
+    const agente = agentes.find((a) => a.id === agenteId);
+    if (!agente) {
+      res.status(404).json({ error: 'Agente nao encontrado.' });
+      return;
+    }
+    const evento = await supabaseRepo.createAgenteLifecycleEvent({ agente_id: agenteId, tipo, descricao: descricao || null, detalhes: detalhes || null });
+    appendAudit(actor.name, `Evento de ciclo de vida: ${tipo}`, agente.nome);
+    res.status(201).json({ ok: true, evento });
+  });
+
+  // ============================================================================
+  // Tarefas hierarquicas (migration 005)
+  // ============================================================================
+  app.get('/api/tarefas', requirePermission('read'), async (req: Request, res: Response) => {
+    const tarefas = await supabaseRepo.listTasks();
+    res.json({ ok: true, tarefas });
+  });
+
+  app.post('/api/tarefas', requirePermission('tarefa:create'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const {
+      projeto_id, parent_id, titulo, descricao,
+      assignee_agent_id, assignee_agent_name, status, prioridade, empresa_id,
+    } = req.body as Partial<TaskRecord>;
+    if (!titulo || !titulo.trim()) {
+      res.status(400).json({ error: 'Titulo da tarefa e obrigatorio.' });
+      return;
+    }
+    const tarefa = await supabaseRepo.createTask({
+      projeto_id: projeto_id?.trim() || null,
+      parent_id: parent_id?.trim() || null,
+      titulo: titulo.trim(),
+      descricao: descricao?.trim() || null,
+      assignee_agent_id: assignee_agent_id?.trim() || null,
+      assignee_agent_name: assignee_agent_name?.trim() || null,
+      status: (status || 'planejada') as TaskRecord['status'],
+      prioridade: (prioridade || 'media') as TaskRecord['prioridade'],
+      empresa_id: empresa_id?.trim() || null,
+    });
+    appendAudit(actor.name, 'Criou tarefa', tarefa.titulo);
+    res.status(201).json({ ok: true, tarefa });
+  });
+
+  app.get('/api/tarefas/:id', requirePermission('read'), async (req: Request, res: Response) => {
+    const tarefas = await supabaseRepo.listTasks();
+    const tarefa = tarefas.find((t) => t.id === req.params.id);
+    if (!tarefa) {
+      res.status(404).json({ error: 'Tarefa nao encontrada.' });
+      return;
+    }
+    const subtarefas = (await supabaseRepo.listTasks()).filter((t) => t.parent_id === tarefa.id);
+    res.json({ ok: true, tarefa, subtarefas });
+  });
+
+  app.patch('/api/tarefas/:id', requirePermission('tarefa:update'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const tarefa = await supabaseRepo.updateTask(req.params.id, req.body as Partial<TaskRecord>);
+    if (!tarefa) {
+      res.status(404).json({ error: 'Tarefa nao encontrada.' });
+      return;
+    }
+    appendAudit(actor.name, 'Atualizou tarefa', tarefa.titulo);
+    res.json({ ok: true, tarefa });
+  });
+
+  app.delete('/api/tarefas/:id', requirePermission('tarefa:delete'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const ok = await supabaseRepo.deleteTask(req.params.id);
+    if (!ok) {
+      res.status(404).json({ error: 'Tarefa nao encontrada.' });
+      return;
+    }
+    appendAudit(actor.name, 'Excluiu tarefa', req.params.id, 'Segurança');
+    res.json({ ok: true });
+  });
+
+  // ============================================================================
+  // Execucoes com heartbeat (migration 006) — esquema real do Supabase
+  // ============================================================================
+  app.get('/api/execucoes', requirePermission('read'), async (req: Request, res: Response) => {
+    const execucoes = await supabaseRepo.listExecutions();
+    res.json({ ok: true, execucoes });
+  });
+
+  app.post('/api/execucoes', requirePermission('execucao:create'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const { execution_id, company_id, session_id, actor: act, origin_trigger, task_or_goal_id, status } = req.body as Partial<ExecutionRecord>;
+    if (!execution_id || !execution_id.trim()) {
+      res.status(400).json({ error: 'execution_id e obrigatorio.' });
+      return;
+    }
+    if (!company_id || !company_id.trim()) {
+      res.status(400).json({ error: 'company_id e obrigatorio.' });
+      return;
+    }
+    const execucao = await supabaseRepo.createExecution({
+      execution_id: execution_id.trim(),
+      company_id: company_id.trim(),
+      session_id: session_id?.trim() || null,
+      actor: act?.trim() || null,
+      origin_trigger: origin_trigger?.trim() || null,
+      task_or_goal_id: task_or_goal_id?.trim() || null,
+      status: (status || 'QUEUED') as ExecutionRecord['status'],
+    });
+    appendAudit(actor.name, 'Criou execucao', execucao.execution_id);
+    res.status(201).json({ ok: true, execucao });
+  });
+
+  app.get('/api/execucoes/:id', requirePermission('read'), async (req: Request, res: Response) => {
+    const execucoes = await supabaseRepo.listExecutions();
+    const execucao = execucoes.find((e) => e.id === req.params.id);
+    if (!execucao) {
+      res.status(404).json({ error: 'Execucao nao encontrada.' });
+      return;
+    }
+    res.json({ ok: true, execucao });
+  });
+
+  app.patch('/api/execucoes/:id', requirePermission('execucao:update'), async (req: Request, res: Response) => {
+    const { actor } = await resolveWorkspaceActor(req);
+    const execucao = await supabaseRepo.updateExecution(req.params.id, req.body as Partial<ExecutionRecord>);
+    if (!execucao) {
+      res.status(404).json({ error: 'Execucao nao encontrada.' });
+      return;
+    }
+    appendAudit(actor.name, 'Atualizou execucao', execucao.execution_id);
+    res.json({ ok: true, execucao });
+  });
+
+  app.post('/api/execucoes/:id/cancel', requirePermission('execucao:update'), async (req: Request, res: Response) => {
+    const execucao = await supabaseRepo.updateExecution(req.params.id, { status: 'CANCELLED', completed_at: new Date().toISOString() });
+    if (!execucao) {
+      res.status(404).json({ error: 'Execucao nao encontrada.' });
+      return;
+    }
+    res.json({ ok: true, execucao });
   });
 
   // ============================================================================

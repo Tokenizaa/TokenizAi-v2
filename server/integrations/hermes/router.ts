@@ -24,7 +24,7 @@ import {
   parseCronList,
   parseSkillsList,
 } from './domainParsers.ts';
-import { appendAudit, createRun, listRuns, updateRun, createActivity, listActivities, createAgenteEmpresarial, createDepartamento, createEquipe, listAgentesEmpresariais, listDepartamentos, listEquipes, updateAgenteEmpresarial, updateDepartamento, updateEquipe, deleteAgenteEmpresarial, deleteDepartamento, deleteEquipe } from '../../persistence.ts';
+import { appendAudit, createRun, listRuns, updateRun, createActivity, listActivities, createAgenteEmpresarial, createDepartamento, createEquipe, createEmpresa, createOrcamento, createConector, createAgenteRuntime, createAgenteLifecycleEvent, createTask, createExecution, listAgentesEmpresariais, listDepartamentos, listEquipes, listEmpresas, listOrcamentos, listConnectores, listAgentesRuntime, listAgenteLifecycleEvents, listTasks, listExecutions, heartbeatExecution, updateAgenteEmpresarial, updateDepartamento, updateEquipe, updateEmpresa, updateOrcamento, updateConector, updateAgenteRuntime, updateTask, updateExecution, deleteAgenteEmpresarial, deleteDepartamento, deleteEquipe, deleteEmpresa, deleteOrcamento, deleteConector, deleteAgenteRuntime, deleteTask, deleteExecution } from '../../persistence.ts';
 import type { RunRecord, Departamento, AgenteEmpresarial, Equipe } from '../../../src/types/platform.ts';
 import {
   getOperationalOverview,

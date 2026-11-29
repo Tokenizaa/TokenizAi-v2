@@ -1,4 +1,3 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   AgenteEmpresarial,
   ClientRecord,
@@ -19,20 +18,54 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const supabaseConfigured =
   Boolean(SUPABASE_URL) && Boolean(SUPABASE_ANON_KEY) && Boolean(SUPABASE_SERVICE_ROLE_KEY);
 
-let supabaseAdmin: SupabaseClient | null = null;
+const serviceRoleHeaders = {
+  apikey: SUPABASE_SERVICE_ROLE_KEY,
+  Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+  'Content-Type': 'application/json',
+  Prefer: 'return=representation',
+};
 
-function getSupabaseAdmin(): SupabaseClient {
-  if (!supabaseAdmin) {
-    if (!supabaseConfigured) {
-      throw new Error(
-        'Supabase nao esta configurado. Defina SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY.',
-      );
-    }
-    supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+async function supabaseFetch(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: any,
+): Promise<any> {
+  const url = `${SUPABASE_URL}/rest/v1/${path}`;
+  const opts: any = {
+    method,
+    headers: { ...serviceRoleHeaders },
+  };
+  if (body && method !== 'GET') opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Supabase ${method} ${path} failed: ${res.status} ${text}`);
   }
-  return supabaseAdmin;
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function supabaseFetchSingle(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: any,
+): Promise<any> {
+  const headers = { ...serviceRoleHeaders, Accept: 'application/json' };
+  const url = `${SUPABASE_URL}/rest/v1/${path}`;
+  const opts: any = { method, headers };
+  if (body && method !== 'GET') opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Supabase ${method} ${path} failed: ${res.status} ${text}`);
+  }
+  return res.json();
+}
+
+let supabaseAdmin: any = null;
+
+function getSupabaseAdmin(): any {
+  return { supabaseFetch, supabaseFetchSingle };
 }
 
 /**
@@ -723,6 +756,264 @@ export class SupabaseRepository {
     }
     this.mem.activities.unshift(activity);
     return activity;
+  }
+
+  // ------------------------------------------------------------------
+  // Empresas (tabela: empresas)
+  // ------------------------------------------------------------------
+  async listEmpresas(): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      return supabaseFetch('GET', 'empresas?order=created_at.desc') ?? [];
+    }
+    return this.mem.empresas ?? [];
+  }
+
+  async createEmpresa(empresa: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'empresas', empresa);
+    }
+    this.mem.empresas = this.mem.empresas ?? [];
+    this.mem.empresas.push(empresa);
+    return empresa;
+  }
+
+  async updateEmpresa(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `empresas?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.empresas?.findIndex((e: any) => e.id === id);
+    if (idx === -1) return null;
+    this.mem.empresas[idx] = { ...this.mem.empresas[idx], ...patch };
+    return this.mem.empresas[idx];
+  }
+
+  async deleteEmpresa(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `empresas?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.empresas?.findIndex((e: any) => e.id === id);
+    if (idx === -1) return false;
+    this.mem.empresas.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Orcamentos (tabela: budgets)
+  // ------------------------------------------------------------------
+  async listOrcamentos(empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'budgets?order=created_at.desc';
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let orcs = this.mem.orcamentos ?? [];
+    if (empresaId) orcs = orcs.filter((o: any) => o.empresa_id === empresaId);
+    return orcs;
+  }
+
+  async createOrcamento(orcamento: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'budgets', orcamento);
+    }
+    this.mem.orcamentos = this.mem.orcamentos ?? [];
+    this.mem.orcamentos.push(orcamento);
+    return orcamento;
+  }
+
+  async updateOrcamento(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `budgets?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.orcamentos?.findIndex((o: any) => o.id === id);
+    if (idx === -1) return null;
+    this.mem.orcamentos[idx] = { ...this.mem.orcamentos[idx], ...patch };
+    return this.mem.orcamentos[idx];
+  }
+
+  // ------------------------------------------------------------------
+  // Conectores (tabela: connectores — pode nao existir ainda)
+  // ------------------------------------------------------------------
+  async listConnectores(empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'connectores?order=created_at.desc';
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let cons = this.mem.connectores ?? [];
+    if (empresaId) cons = cons.filter((c: any) => c.empresa_id === empresaId);
+    return cons;
+  }
+
+  async createConector(conector: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'connectores', conector);
+    }
+    this.mem.connectores = this.mem.connectores ?? [];
+    this.mem.connectores.push(conector);
+    return conector;
+  }
+
+  // ------------------------------------------------------------------
+  // Agentes Runtime (tabela: agentes_runtime)
+  // ------------------------------------------------------------------
+  async listAgentesRuntime(): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      return supabaseFetch('GET', 'agentes_runtime?order=created_at.desc') ?? [];
+    }
+    return this.mem.agentesRuntime ?? [];
+  }
+
+  async createAgenteRuntime(agente: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'agentes_runtime', agente);
+    }
+    this.mem.agentesRuntime = this.mem.agentesRuntime ?? [];
+    this.mem.agentesRuntime.push(agente);
+    return agente;
+  }
+
+  async updateAgenteRuntime(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `agentes_runtime?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.agentesRuntime?.findIndex((a: any) => a.id === id);
+    if (idx === -1) return null;
+    this.mem.agentesRuntime[idx] = { ...this.mem.agentesRuntime[idx], ...patch };
+    return this.mem.agentesRuntime[idx];
+  }
+
+  async deleteAgenteRuntime(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `agentes_runtime?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.agentesRuntime?.findIndex((a: any) => a.id === id);
+    if (idx === -1) return false;
+    this.mem.agentesRuntime.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Eventos de Ciclo de Vida (tabela: agente_lifecycle_events)
+  // ------------------------------------------------------------------
+  async createAgenteLifecycleEvent(evento: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'agente_lifecycle_events', evento);
+    }
+    this.mem.agenteLifecycleEvents = this.mem.agenteLifecycleEvents ?? [];
+    this.mem.agenteLifecycleEvents.push(evento);
+    return evento;
+  }
+
+  async listAgenteLifecycleEvents(agenteId: string): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      return supabaseFetch('GET', `agente_lifecycle_events?agente_id=eq.${agenteId}&order=created_at.desc`) ?? [];
+    }
+    return (this.mem.agenteLifecycleEvents ?? []).filter((e: any) => e.agente_id === agenteId);
+  }
+
+  // ------------------------------------------------------------------
+  // Tarefas (tabela: tasks)
+  // ------------------------------------------------------------------
+  async listTasks(): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      return supabaseFetch('GET', 'tasks?order=created_at.desc') ?? [];
+    }
+    return this.mem.tasks ?? [];
+  }
+
+  async createTask(tarefa: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'tasks', tarefa);
+    }
+    this.mem.tasks = this.mem.tasks ?? [];
+    this.mem.tasks.push(tarefa);
+    return tarefa;
+  }
+
+  async updateTask(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `tasks?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.tasks?.findIndex((t: any) => t.id === id);
+    if (idx === -1) return null;
+    this.mem.tasks[idx] = { ...this.mem.tasks[idx], ...patch };
+    return this.mem.tasks[idx];
+  }
+
+  async deleteTask(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `tasks?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.tasks?.findIndex((t: any) => t.id === id);
+    if (idx === -1) return false;
+    this.mem.tasks.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Execucoes (tabela: executions)
+  // ------------------------------------------------------------------
+  async listExecutions(): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      return supabaseFetch('GET', 'executions?order=created_at.desc') ?? [];
+    }
+    return this.mem.executions ?? [];
+  }
+
+  async createExecution(execucao: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'executions', execucao);
+    }
+    this.mem.executions = this.mem.executions ?? [];
+    this.mem.executions.push(execucao);
+    return execucao;
+  }
+
+  async updateExecution(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `executions?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.executions?.findIndex((e: any) => e.id === id);
+    if (idx === -1) return null;
+    this.mem.executions[idx] = { ...this.mem.executions[idx], ...patch };
+    return this.mem.executions[idx];
+  }
+
+  async deleteExecution(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `executions?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.executions?.findIndex((e: any) => e.id === id);
+    if (idx === -1) return false;
+    this.mem.executions.splice(idx, 1);
+    return true;
   }
 
   // ------------------------------------------------------------------

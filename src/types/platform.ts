@@ -247,6 +247,143 @@ export interface Equipe {
   updatedAt: string;
 }
 
+/* Modelo organizacional (migrations 002, 011) — esquema real do Supabase */
+export type EmpresaPlano = 'basico' | 'profissional' | 'empresarial';
+export type EmpresaStatus = 'ativa' | 'suspensa' | 'cancelada';
+
+export interface EmpresaRecord {
+  id: string;
+  nome: string;
+  codigo: string;
+  cnpj?: string | null;
+  email?: string | null;
+  telefone?: string | null;
+  plano: EmpresaPlano;
+  status: EmpresaStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+/* Agentes runtime (migration 003) — esquema real do Supabase */
+export type AgenteRuntimeStatus = 'ativo' | 'inativo' | 'suspenso';
+export type LifeCycleState = 'CREATED' | 'ACTIVE' | 'PAUSED' | 'TERMINATED' | 'ERROR';
+
+export interface AgenteRuntimeRecord {
+  id: string;
+  nome: string;
+  slug: string;
+  divisao?: string | null;
+  papel?: string | null;
+  departamento_id?: string | null;
+  status: AgenteRuntimeStatus;
+  capabilities: string[];
+  hermes_agent_id?: string | null;
+  hermes_profile_id?: string | null;
+  last_heartbeat_at?: string | null;
+  life_cycle_state?: LifeCycleState | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* Eventos de ciclo de vida do agente — tabela a criar via SQL Editor */
+export type AgenteLifecycleEventType =
+  | 'criado'
+  | 'ativado'
+  | 'pausado'
+  | 'retomado'
+  | 'terminado'
+  | 'erro'
+  | 'heartbeat';
+
+export interface AgenteLifecycleEventRecord {
+  id: string;
+  agente_id: string;
+  tipo: AgenteLifecycleEventType;
+  descricao?: string | null;
+  detalhes?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/* Tarefas hierarquicas (migration 005) — esquema real do Supabase */
+export type TaskStatus = 'planejada' | 'em_execucao' | 'concluida' | 'cancelada' | 'bloqueada';
+export type TaskPriority = 'baixa' | 'media' | 'alta' | 'critica';
+export type TaskAssigneeKind = 'humano' | 'agente';
+
+export interface TaskRecord {
+  id: string;
+  projeto_id?: string | null;
+  parent_id?: string | null;
+  titulo: string;
+  descricao?: string | null;
+  status: TaskStatus;
+  prioridade?: TaskPriority | null;
+  assignee_agent_id?: string | null;
+  assignee_agent_name?: string | null;
+  projeto_nome?: string | null;
+  empresa_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/* Execuções com heartbeat (migration 006) — esquema real do Supabase */
+export type ExecutionStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+
+export interface ExecutionRecord {
+  id: string;
+  execution_id: string;
+  company_id: string;
+  session_id?: string | null;
+  actor?: string | null;
+  origin_trigger?: string | null;
+  task_or_goal_id?: string | null;
+  status: ExecutionStatus;
+  started_at?: string | null;
+  completed_at?: string | null;
+  result_summary?: string | null;
+  errors?: unknown;
+  artifacts?: unknown[];
+  costs?: Record<string, unknown>;
+  next_action?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/* Orcamento — mapeado para tabela budgets (já existente no Supabase) */
+export type OrcamentoPeriodo = 'Mensal' | 'Anual';
+export type OrcamentoStatus = 'ativo' | 'pausado' | 'arquivado';
+export type OrcamentoDataQuality = 'confirmado' | 'estimado' | 'nao_apurado' | 'indisponivel';
+
+export interface OrcamentoRecord {
+  id: string;
+  empresa_id: string;
+  nome: string;
+  descricao?: string | null;
+  periodo: OrcamentoPeriodo;
+  amount_cents: number;
+  spent_cents: number;
+  alert_threshold_pct: number;
+  data_quality?: OrcamentoDataQuality | null;
+  status: OrcamentoStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+/* Conector — tabela a criar via SQL Editor */
+export type ConectorTipo = 'saas' | 'api' | 'webhook' | 'banco_dados' | 'email' | 'telefone';
+
+export interface ConectorRecord {
+  id: string;
+  nome: string;
+  descricao?: string | null;
+  tipo: ConectorTipo;
+  configuracao?: Record<string, unknown>;
+  credenciais_armazenadas: boolean;
+  ativo: boolean;
+  empresa_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface EnterpriseDataState {
   projects: ProjectRecord[];
   clients: ClientRecord[];
@@ -262,6 +399,13 @@ export interface EnterpriseDataState {
   departamentos: Departamento[];
   agentesEmpresariais: AgenteEmpresarial[];
   equipes: Equipe[];
+  empresas: EmpresaRecord[];
+  orcamentos: OrcamentoRecord[];
+  connectores: ConectorRecord[];
+  agentesRuntime: AgenteRuntimeRecord[];
+  agenteLifecycleEvents: AgenteLifecycleEventRecord[];
+  tasks: TaskRecord[];
+  executions: ExecutionRecord[];
 }
 
 export interface RunRecord {
