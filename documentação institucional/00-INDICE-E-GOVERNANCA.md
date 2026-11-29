@@ -48,6 +48,9 @@ Este diretório é a **única fonte canônica** de documentação arquitetural e
 | 12 | `12-EVIDENCIAS-E-PENDENCIAS.md` | Evidências consolidadas, pendências P0/P1/P2 e decisões pendentes | ✅ Canônico | **2.1** |
 | 13 | `13-BASELINE-REAL-SUPABASE-E-SEGURANCA.md` | Baseline real do Supabase, hardening RLS, memberships e bloqueios de segurança | ✅ Canônico | **1.0** |
 | 14 | `14-DECISOES-ARQUITETURAIS.md` | Registro formal de decisões arquiteturais (ADRs), status de aprovação e justificativas | ✅ Canônico | **1.0** |
+| 18 | `18-PLANO-DATABASE-PAPERCLIP-TOKENIZAI.md` | Plano de integração de banco de dados: schema Drizzle Paperclip → Supabase TokenizAi, mapeamento tabela a tabela e migrations não destrutivas | 📋 Planejado | 1.0 |
+| 21 | `21-SISTEMA-DESIGN-PAPERCLIP-TOKENIZAI.md` | Sistema de design (tokens, componentes, drawers, toasts, modais, tabelas) e diretrizes de acessibilidade (WCAG 2.1 AA) para incorporação de UI do Paperclip no frontend React/Vite/Tailwind | 📋 Planejado | 1.0 |
+|| 22 | `22-MODELO-SEGURANCA-PAPERCLIP-TOKENIZAI.md` | Modelo de segurança da incorporação: threat modeling (STRIDE), trust boundaries, RBAC/ABAC (empresa_usuario ADMIN/MANAGER/OPERATOR/VIEWER), RLS por empresa_id (substituição de using(true)), autenticação Supabase JWT + session tokens, CORS/helmet/rate-limit, proteção contra prompt injection e auditoria SOC 2 / ISO 27001 | 📋 Proposta | 1.0 |
 
 ---
 
@@ -137,7 +140,8 @@ Toda afirmação técnica deve citar a origem:
 | 2.2 | 22/11/2026 | Hermes / Conselheiro | **Fase 0 homologada localmente**: três repositórios reconciliados (TokenizAi `61da94a`, corpus AA `4df4038`, desktop AA `6d9a355`); validações locais executadas (11 gates: 10 aprovados, 1 pendente — cargo test falha em build script Tauri); CI remoto bloqueado por cobrança GitHub Actions; `agency-agents/` e `paperclip/` classificados como referências intencionais; `.svelte-kit/` como artefato gerado. |
 
 ---
-| 2.3 | 22/11/2026 | Hermes / Conselheiro | **Regra Permanente de Execução das Fases**: cada fase do roadmap institucional executada como unidade completa; adição de `decisions.md`; ADRs 01, 02, 03 registrados; Fase 1 autorizada após homologação local da Fase 0. |
+|| 2.3 | 22/11/2026 | Hermes / Conselheiro | **Regra Permanente de Execução das Fases**: cada fase do roadmap institucional executada como unidade completa; adição de `decisions.md`; ADRs 01, 02, 03 registrados; Fase 1 autorizada após homologação local da Fase 0. |
+|| 2.4 | 29/11/2026 | Hermes Agent (Database Optimizer) | Adição do documento `18-PLANO-DATABASE-PAPERCLIP-TOKENIZAI.md`: comparação schema Supabase TokenizAi (migrações 001-011) vs schema Drizzle Paperclip (11 tabelas), mapeamento coluna a coluna e plano de 9 migrations não destrutivas (012-020) para incorporar tabelas faltantes (roles, positions) e colunas ausentes. |
 
 ## 7. Resumo de Evidências por Repositório (Quick Reference)
 
