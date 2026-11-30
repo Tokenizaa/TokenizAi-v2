@@ -136,6 +136,17 @@ export const PlatformApi = {
       body: JSON.stringify(payload),
     }),
 
+  importProjectGitHub: (projectId: string, repository: string, ref?: string) =>
+    request<{ ok: boolean; knowledge: { fileCount: number; parsedFileCount: number; knowledgeItemCount: number; relationshipCount: number; commitSha: string; warning: string } }>(
+      `/api/enterprise/projects/${projectId}/sources/github`,
+      { method: 'POST', body: JSON.stringify({ repository, ref }) },
+    ),
+
+  getProjectKnowledge: (projectId: string) =>
+    request<{ ok: boolean; projectId: string; knowledge: { sources: any[]; importRuns: any[]; items: any[]; relationships: any[]; snapshots: any[] } }>(
+      `/api/enterprise/projects/${projectId}/knowledge`,
+    ),
+
   updateProject: (
     id: string,
     payload: {
