@@ -1,0 +1,713 @@
+{
+  "projeto": {
+    "code": "PRJ-226",
+    "name": "MaisClientes v3.2 / MapScrape",
+    "id": "proj-1796011338966",
+    "auditId": "aud-1796011339439"
+  },
+  "overallMaturity": 2.9,
+  "findings": [
+    {
+      "domain": "produto_jornada",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "frontend_ux",
+      "maturity": 3,
+      "priority": "P3",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "backend_regras",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "dados_isolamento",
+      "maturity": 4,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "seguranca_auth",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "inteligencia_dominio",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "pagamentos_billing",
+      "maturity": 1,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "posicionamento_copy",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "aquisicao_canais",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "ip_licencas",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "privacidade_conformidade",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "infra_observabilidade",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    },
+    {
+      "domain": "qa_validacao",
+      "maturity": 3,
+      "priority": "P2",
+      "evidence": [
+        "Repo: github.com/Tokenizaa/MaisClientes-v3.2 @ 378503f9 (36 commits)",
+        "App: https://mais-clientes-v2.vercel.app/ (login + dashboard MapScrape)",
+        "API: https://maisclientes-api.olfnetto.workers.dev (versão 18672b8a)",
+        "Estrutura: api/, browser-extension/, cloudflare-browser-service/, supabase/, src/, tests/",
+        "supabase/migrations: 12 arquivos (20261030 a 20261101)",
+        "Schema público: app_users, projects, categories, scrape_jobs, places, api_credentials, audit_logs, scraper_settings",
+        "Todas as tabelas com RLS habilitada (anon/authenticated revogado)",
+        "src/server/auth.ts: autenticação dual (chave API SHA-256 + Supabase JWT)",
+        "src/worker.ts: Durable Object ScraperSession, CDP scraping via Browserless",
+        "wrangler.toml: Cloudflare Workers com Durable Objects",
+        "vercel.json: Vercel Functions deploy"
+      ],
+      "strengths": [
+        "Arquitetura híbrida Vercel + Cloudflare Workers bem definida",
+        "RLS em todas as tabelas Supabase (isolation por usuário)",
+        "Autenticação dual (consumer API key + Supabase session JWT)",
+        "Scraping em duas etapas via Durable Object + CDP (evita timeout de 30s)",
+        "Auditoria completa (audit_logs com nível/categoria/evento)",
+        "Testes existentes (normalizer.test.ts, scrape-progress.test.ts, web-intelligence.test.ts)",
+        "E2E com Playwright (tests/commercial_e2e.test.mjs)"
+      ],
+      "problems": [
+        "db.ts referencia schema mapscrape mas migrations criam tabelas em public",
+        "BROWSERLESS_TOKEN não configurado na conta gratuita (erro 1042)",
+        "requireAuth no worker aceita qualquer token sess_ sem validação Supabase",
+        "Chaves Supabase (anon/service_role) como placeholders eyJhbG... no .env",
+        "SUPABASE_ACCESS_TOKEN hardcoded no .env",
+        "Nenhum teste de gateway de pagamento (MercadoPago/PagSeguro não integrados de fato)"
+      ],
+      "risks": [
+        "Scraping não funcional sem BROWSERLESS_TOKEN ou BROWSER_WS_ENDPOINT",
+        "Credenciais Supabase não configuradas (placeholders)",
+        "Isolamento de dados depende de RLS corretamente aplicado em todas as queries",
+        "Durable Object state não persiste entre reinicializações"
+      ],
+      "pendencies": [
+        "Verificar se schema cache do Supabase está atualizado",
+        "Confirmar campos aparecem na API REST",
+        "Configurar DNS CNAME para cdp.maisclientes.defesai.com.br",
+        "Configurar BROWSERLESS_TOKEN como secret no Cloudflare"
+      ],
+      "recommendations": [
+        "Alinhar db.ts schema (mapscrape vs public)",
+        "Configurar BROWSERLESS_TOKEN como secret (não var) no wrangler",
+        "Validar chaves Supabase reais no ambiente de produção",
+        "Adicionar testes de pagamento (MercadoPago/PagSeguro)",
+        "Implementar health check que valide DB e gateways"
+      ]
+    }
+  ]
+}
