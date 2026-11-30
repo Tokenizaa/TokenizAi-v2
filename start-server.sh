@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+export SUPABASE_URL="https://udeglcdloehagljrrukj.supabase.co"
+export SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkZWdsY2Rsb2VoYWdsanJydWtqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NDIxMTMsImV4cCI6MjExMDExODExM30.cH7cRf1lySIsdV7ruS9ngQOygJcwuYYbnOOsIoXYG60"
+export SUPABASE_SERVICE_ROLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkZWdsY2Rsb2VoYWdsanJydWtqIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDU0MjExMywiZXhwIjoyMTEwMTE4MTEzfQ.kTnRN0dEJlW16C3Q-VhSSZrFV90eHxuF95t9Xj0x-g0"
+export TOKENIZAI_SESSION_SECRET="tokenizai-session-secret-2026-production-key-32chars"
+export TOKENIZAI_ADMIN_PASSCODE="AdminTokenizAi2026!"
+export PORT=3001
+exec npx tsx server.ts "$@"

@@ -913,7 +913,7 @@ export class SupabaseRepository {
   async createAgenteLifecycleEvent(evento: any): Promise<any> {
     if (this.useSupabase) {
       const { supabaseFetchSingle } = getSupabaseAdmin();
-      return supabaseFetchSingle('POST', 'agente_lifecycle_events', evento);
+      return supabaseFetchSingle('POST', 'agent_lifecycle_events', evento);
     }
     this.mem.agenteLifecycleEvents = this.mem.agenteLifecycleEvents ?? [];
     this.mem.agenteLifecycleEvents.push(evento);
@@ -923,7 +923,7 @@ export class SupabaseRepository {
   async listAgenteLifecycleEvents(agenteId: string): Promise<any[]> {
     if (this.useSupabase) {
       const { supabaseFetch } = getSupabaseAdmin();
-      return supabaseFetch('GET', `agente_lifecycle_events?agente_id=eq.${agenteId}&order=created_at.desc`) ?? [];
+      return supabaseFetch('GET', `agent_lifecycle_events?agente_id=eq.${agenteId}&order=created_at.desc`) ?? [];
     }
     return (this.mem.agenteLifecycleEvents ?? []).filter((e: any) => e.agente_id === agenteId);
   }

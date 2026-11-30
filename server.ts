@@ -1,5 +1,21 @@
 import dotenv from 'dotenv';
 dotenv.config();
+
+// Tratamento robusto de erros para evitar crash em EPIPE/uncaught exceptions
+process.stdout.write = ((orig) => (...args: any[]) => {
+  try { return orig.apply(process.stdout, args) } catch { return false }
+})(process.stdout.write);
+process.stderr.write = ((orig) => (...args: any[]) => {
+  try { return orig.apply(process.stderr, args) } catch { return false }
+})(process.stderr.write);
+
+process.on('uncaughtException', (err: Error) => {
+  console.error('[UNCAUGHT EXCEPTION]', err.message);
+});
+
+process.on('unhandledRejection', (reason: any) => {
+  console.error('[UNHANDLED REJECTION]', reason instanceof Error ? reason.message : String(reason));
+});
 import express, { type Request, type Response } from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -1308,33 +1324,41 @@ export function buildApp(): express.Application {
   // Conectores (migracao 008)
   // ============================================================================
   app.get('/api/connectores', requirePermission('read'), async (req: Request, res: Response) => {
-    const empresaId = (req.query.empresaId as string) || undefined;
-    const conectores = await supabaseRepo.listConnectores(empresaId);
-    res.json({ ok: true, conectores });
+    try {
+      const empresaId = (req.query.empresaId as string) || undefined;
+      const conectores = await supabaseRepo.listConnectores(empresaId);
+      res.json({ ok: true, conectores });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Erro ao listar conectores' });
+    }
   });
 
   app.post('/api/connectores', requirePermission('conector:create'), async (req: Request, res: Response) => {
-    const { actor } = await resolveWorkspaceActor(req);
-    const { nome, descricao, tipo, configuracao, credenciaisArmazenadas, ativo, empresaId } = req.body as Partial<ConectorRecord>;
-    if (!nome || !nome.trim()) {
-      res.status(400).json({ error: 'Nome do conector e obrigatorio.' });
-      return;
+    try {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { nome, descricao, tipo, configuracao, credenciaisArmazenadas, ativo, empresaId } = req.body as Partial<ConectorRecord>;
+      if (!nome || !nome.trim()) {
+        res.status(400).json({ error: 'Nome do conector e obrigatorio.' });
+        return;
+      }
+      if (!tipo || !['saas','api','webhook','banco_dados','email','telefone'].includes(tipo)) {
+        res.status(400).json({ error: 'Tipo de conector invalido.' });
+        return;
+      }
+      const conector = await supabaseRepo.createConector({
+        nome: nome.trim(),
+        descricao: descricao?.trim() || null,
+        tipo: tipo as ConectorRecord['tipo'],
+        configuracao: configuracao || {},
+        credenciais_armazenadas: Boolean(credenciaisArmazenadas),
+        ativo: ativo !== false,
+        empresa_id: empresaId || null,
+      });
+      appendAudit(actor.name, 'Criou conector', conector.nome);
+      res.status(201).json({ ok: true, conector });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Erro ao criar conector' });
     }
-    if (!tipo || !['saas','api','webhook','banco_dados','email','telefone'].includes(tipo)) {
-      res.status(400).json({ error: 'Tipo de conector invalido.' });
-      return;
-    }
-    const conector = await supabaseRepo.createConector({
-      nome: nome.trim(),
-      descricao: descricao?.trim() || null,
-      tipo: tipo as ConectorRecord['tipo'],
-      configuracao: configuracao || {},
-      credenciais_armazenadas: Boolean(credenciaisArmazenadas),
-      ativo: ativo !== false,
-      empresa_id: empresaId || null,
-    });
-    appendAudit(actor.name, 'Criou conector', conector.nome);
-    res.status(201).json({ ok: true, conector });
   });
 
   // ============================================================================
@@ -1454,7 +1478,6 @@ export function buildApp(): express.Application {
       assignee_agent_name: assignee_agent_name?.trim() || null,
       status: (status || 'planejada') as TaskRecord['status'],
       prioridade: (prioridade || 'media') as TaskRecord['prioridade'],
-      empresa_id: empresa_id?.trim() || null,
     });
     appendAudit(actor.name, 'Criou tarefa', tarefa.titulo);
     res.status(201).json({ ok: true, tarefa });

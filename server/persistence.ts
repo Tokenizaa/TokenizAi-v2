@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   EnterpriseDataState,
   RunRecord,
@@ -24,17 +23,54 @@ const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const supabaseConfigured =
-  Boolean(SUPABASE_URL) && Boolean(SUPABASE_SERVICE_ROLE_KEY);
+  Boolean(SUPABASE_URL) && Boolean(SERVICE_ROLE_KEY_AVAILABLE());
 
-let supabaseAdmin: SupabaseClient | null = null;
+function SERVICE_ROLE_KEY_AVAILABLE(): boolean {
+  return Boolean(SUPABASE_SERVICE_ROLE_KEY);
+}
 
-function getSupabaseAdmin(): SupabaseClient {
-  if (!supabaseAdmin) {
-    supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+const serviceRoleHeaders = {
+  apikey: SUPABASE_SERVICE_ROLE_KEY,
+  Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+  'Content-Type': 'application/json',
+  Prefer: 'return=representation',
+};
+
+async function supabaseFetch(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: any,
+): Promise<any> {
+  const url = `${SUPABASE_URL}/rest/v1/${path}`;
+  const opts: any = {
+    method,
+    headers: { ...serviceRoleHeaders },
+  };
+  if (body && method !== 'GET') opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Supabase ${method} ${path} failed: ${res.status} ${text}`);
   }
-  return supabaseAdmin;
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function supabaseFetchSingle(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: any,
+): Promise<any> {
+  const headers = { ...serviceRoleHeaders, Accept: 'application/json' };
+  const url = `${SUPABASE_URL}/rest/v1/${path}`;
+  const opts: any = { method, headers };
+  if (body && method !== 'GET') opts.body = JSON.stringify(body);
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Supabase ${method} ${path} failed: ${res.status} ${text}`);
+  }
+  return res.json();
 }
 
 function isSupabaseAvailable(): boolean {
@@ -80,7 +116,7 @@ export function loadEnterpriseState(): EnterpriseDataState | null {
   }
 }
 
-export function saveEnterpriseState(state: EnterpriseDataState): void {
+export async function saveEnterpriseState(state: EnterpriseDataState): Promise<void> {
   // Gravacao local no JSON e melhor esforco. Em ambientes serverless (Vercel)
   // o sistema de arquivos e somente-leitura, entao a gravacao local e pulada.
   // A fonte de verdade duravel e o Supabase, sincronizado abaixo.
@@ -99,42 +135,67 @@ export function saveEnterpriseState(state: EnterpriseDataState): void {
   // Sincroniza com Supabase (aguarda confirmacao; falhas sao reportadas, nao silenciadas)
   if (isSupabaseAvailable()) {
     try {
-      const admin = getSupabaseAdmin();
-      const results = Promise.allSettled([
-        state.projects?.length ? admin.from('projetos').upsert(state.projects) : null,
-        state.clients?.length ? admin.from('clientes').upsert(state.clients) : null,
-        state.deals?.length ? admin.from('negocios').upsert(state.deals) : null,
-        state.products?.length ? admin.from('produtos').upsert(state.products) : null,
-        state.subscriptions?.length ? admin.from('assinaturas').upsert(state.subscriptions) : null,
-        state.financeEntries?.length ? admin.from('lancamentos_financeiros').upsert(state.financeEntries) : null,
-        state.automations?.length ? admin.from('automacoes').upsert(state.automations) : null,
-        state.users?.length ? admin.from('perfis_empresariais').upsert(state.users) : null,
-        state.auditLogs?.length ? admin.from('auditoria').upsert(state.auditLogs) : null,
-        state.runs?.length ? admin.from('runs').upsert(state.runs) : null,
-        state.activities?.length ? admin.from('activities').upsert(state.activities) : null,
-        state.departamentos?.length ? admin.from('departamentos').upsert(state.departamentos) : null,
-        state.agentesEmpresariais?.length ? admin.from('agentes_empresariais').upsert(state.agentesEmpresariais) : null,
-        state.equipes?.length ? admin.from('equipes').upsert(state.equipes) : null,
-        state.empresas?.length ? admin.from('empresas').upsert(state.empresas) : null,
-        state.orcamentos?.length ? admin.from('orcamentos').upsert(state.orcamentos) : null,
-        state.connectores?.length ? admin.from('connectores').upsert(state.connectores) : null,
-        state.agentesRuntime?.length ? admin.from('agentes_runtime').upsert(state.agentesRuntime) : null,
-        state.agenteLifecycleEvents?.length ? admin.from('agente_lifecycle_events').upsert(state.agenteLifecycleEvents) : null,
-        state.tasks?.length ? admin.from('tasks').upsert(state.tasks) : null,
-        state.executions?.length ? admin.from('executions').upsert(state.executions) : null,
+      const results = await Promise.allSettled([
+        state.projects?.length
+          ? supabaseFetchSingle('POST', 'projetos', state.projects[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `projetos?id=eq.${state.projects[0].id}`, state.projects[0]),
+            )
+          : null,
+        state.clients?.length
+          ? supabaseFetchSingle('POST', 'clientes', state.clients[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `clientes?id=eq.${state.clients[0].id}`, state.clients[0]),
+            )
+          : null,
+        state.empresas?.length
+          ? supabaseFetchSingle('POST', 'empresas', state.empresas[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `empresas?id=eq.${state.empresas[0].id}`, state.empresas[0]),
+            )
+          : null,
+        state.orcamentos?.length
+          ? supabaseFetchSingle('POST', 'budgets', state.orcamentos[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `budgets?id=eq.${state.orcamentos[0].id}`, state.orcamentos[0]),
+            )
+          : null,
+        state.connectores?.length
+          ? supabaseFetchSingle('POST', 'connectores', state.connectores[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `connectores?id=eq.${state.connectores[0].id}`, state.connectores[0]),
+            )
+          : null,
+        state.agentesRuntime?.length
+          ? supabaseFetchSingle('POST', 'agentes_runtime', state.agentesRuntime[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `agentes_runtime?id=eq.${state.agentesRuntime[0].id}`, state.agentesRuntime[0]),
+            )
+          : null,
+        state.agenteLifecycleEvents?.length
+          ? supabaseFetchSingle('POST', 'agente_lifecycle_events', state.agenteLifecycleEvents[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `agente_lifecycle_events?id=eq.${state.agenteLifecycleEvents[0].id}`, state.agenteLifecycleEvents[0]),
+            )
+          : null,
+        state.tasks?.length
+          ? supabaseFetchSingle('POST', 'tasks', state.tasks[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `tasks?id=eq.${state.tasks[0].id}`, state.tasks[0]),
+            )
+          : null,
+        state.executions?.length
+          ? supabaseFetchSingle('POST', 'executions', state.executions[0]).catch(() =>
+              supabaseFetchSingle('PATCH', `executions?id=eq.${state.executions[0].id}`, state.executions[0]),
+            )
+          : null,
       ].filter(Boolean));
-      void results.then((settled) => {
-        const failures = settled.filter((r) => r.status === 'rejected');
-        if (failures.length > 0) {
-          const msgs = failures.map((r) => {
-            const reason = (r as PromiseRejectedResult).reason;
-            return reason instanceof Error ? reason.message : String(reason);
-          });
-          console.error('[Supabase] Falhas na persistencia duravel:', msgs.join('; '));
-        }
-      });
+
+      const failures = results.filter((r) => r.status === 'rejected');
+      if (failures.length > 0) {
+        const msgs = failures.map((r) => {
+          const reason = (r as PromiseRejectedResult).reason;
+          return reason instanceof Error ? reason.message : String(reason);
+        });
+        console.error('[Supabase] Falhas na persistencia duravel:', msgs.join('; '));
+      }
     } catch (err) {
-      console.error('[Supabase] Erro ao preparar sincronizacao:', err instanceof Error ? err.message : String(err));
+      console.error(
+        '[Supabase] Erro ao preparar sincronizacao:',
+        err instanceof Error ? err.message : String(err),
+      );
     }
   }
 }
@@ -169,17 +230,18 @@ export function appendAudit(
 
   // Replicar para Supabase (nao silencia falhas)
   if (isSupabaseAvailable()) {
-    try {
-      const admin = getSupabaseAdmin();
-      void admin.from('auditoria').insert(logEntry).then(
-        () => {},
-        (err) => {
-          console.error('[Supabase] Falha ao replicar auditoria:', err instanceof Error ? err.message : String(err));
-        },
+    void supabaseFetchSingle('POST', 'auditoria', {
+      actor,
+      action,
+      target,
+      origin,
+      metadata: {},
+    }).catch((err) => {
+      console.error(
+        '[Supabase] Falha ao replicar auditoria:',
+        err instanceof Error ? err.message : String(err),
       );
-    } catch (err) {
-      console.error('[Supabase] Erro ao preparar replicacao de auditoria:', err instanceof Error ? err.message : String(err));
-    }
+    });
   }
 }
 
@@ -210,7 +272,12 @@ export function createRun(run: Omit<RunRecord, 'id'>): RunRecord {
 
 export function updateRun(
   runId: string,
-  updates: Partial<Pick<RunRecord, 'status' | 'finishedAt' | 'durationMs' | 'resultSummary' | 'errorMessage' | 'logs' | 'costCents' | 'currency'>>,
+  updates: Partial<
+    Pick<
+      RunRecord,
+      'status' | 'finishedAt' | 'durationMs' | 'resultSummary' | 'errorMessage' | 'logs' | 'costCents' | 'currency'
+    >
+  >,
 ): RunRecord | null {
   const state = loadEnterpriseState();
   if (!state) return null;
@@ -282,7 +349,11 @@ export function updateDepartamento(
   if (!state) return null;
   const idx = state.departamentos?.findIndex((d) => d.id === id);
   if (idx === -1 || !state.departamentos) return null;
-  state.departamentos[idx] = { ...state.departamentos[idx], ...updates, updatedAt: new Date().toISOString() };
+  state.departamentos[idx] = {
+    ...state.departamentos[idx],
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
   saveEnterpriseState(state);
   return state.departamentos[idx];
 }
@@ -327,13 +398,30 @@ export function createAgenteEmpresarial(
 
 export function updateAgenteEmpresarial(
   id: string,
-  updates: Partial<Pick<AgenteEmpresarial, 'nome' | 'slug' | 'divisao' | 'papel' | 'departamentoId' | 'hermesAgentId' | 'hermesProfileId' | 'status' | 'capabilities'>>,
+  updates: Partial<
+    Pick<
+      AgenteEmpresarial,
+      | 'nome'
+      | 'slug'
+      | 'divisao'
+      | 'papel'
+      | 'departamentoId'
+      | 'hermesAgentId'
+      | 'hermesProfileId'
+      | 'status'
+      | 'capabilities'
+    >
+  >,
 ): AgenteEmpresarial | null {
   const state = loadEnterpriseState();
   if (!state) return null;
   const idx = state.agentesEmpresariais?.findIndex((a) => a.id === id);
   if (idx === -1 || !state.agentesEmpresariais) return null;
-  state.agentesEmpresariais[idx] = { ...state.agentesEmpresariais[idx], ...updates, updatedAt: new Date().toISOString() };
+  state.agentesEmpresariais[idx] = {
+    ...state.agentesEmpresariais[idx],
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
   saveEnterpriseState(state);
   return state.agentesEmpresariais[idx];
 }
@@ -370,7 +458,13 @@ export function createEquipe(
   }
   const id = `eq-${Date.now()}`;
   const now = new Date().toISOString();
-  const newEquipe: Equipe = { ...equipe, id, integrantes: equipe.integrantes || [], createdAt: now, updatedAt: now };
+  const newEquipe: Equipe = {
+    ...equipe,
+    id,
+    integrantes: equipe.integrantes || [],
+    createdAt: now,
+    updatedAt: now,
+  };
   state.equipes.push(newEquipe);
   saveEnterpriseState(state);
   return newEquipe;
@@ -384,7 +478,11 @@ export function updateEquipe(
   if (!state) return null;
   const idx = state.equipes?.findIndex((e) => e.id === id);
   if (idx === -1 || !state.equipes) return null;
-  state.equipes[idx] = { ...state.equipes[idx], ...updates, updatedAt: new Date().toISOString() };
+  state.equipes[idx] = {
+    ...state.equipes[idx],
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
   saveEnterpriseState(state);
   return state.equipes[idx];
 }
@@ -425,13 +523,22 @@ export function createEmpresa(
 
 export function updateEmpresa(
   id: string,
-  updates: Partial<Pick<EmpresaRecord, 'nome' | 'codigo' | 'cnpj' | 'email' | 'telefone' | 'plano' | 'status'>>,
+  updates: Partial<
+    Pick<
+      EmpresaRecord,
+      'nome' | 'codigo' | 'cnpj' | 'email' | 'telefone' | 'plano' | 'status'
+    >
+  >,
 ): EmpresaRecord | null {
   const state = loadEnterpriseState();
   if (!state || !state.empresas) return null;
   const idx = state.empresas.findIndex((e) => e.id === id);
   if (idx === -1) return null;
-  state.empresas[idx] = { ...state.empresas[idx], ...updates, updated_at: new Date().toISOString() };
+  state.empresas[idx] = {
+    ...state.empresas[idx],
+    ...updates,
+    updated_at: new Date().toISOString(),
+  };
   saveEnterpriseState(state);
   return state.empresas[idx];
 }
@@ -474,13 +581,29 @@ export function createOrcamento(
 
 export function updateOrcamento(
   id: string,
-  updates: Partial<Pick<OrcamentoRecord, 'nome' | 'descricao' | 'periodo' | 'amount_cents' | 'spent_cents' | 'alert_threshold_pct' | 'data_quality' | 'status'>>,
+  updates: Partial<
+    Pick<
+      OrcamentoRecord,
+      | 'nome'
+      | 'descricao'
+      | 'periodo'
+      | 'amount_cents'
+      | 'spent_cents'
+      | 'alert_threshold_pct'
+      | 'data_quality'
+      | 'status'
+    >
+  >,
 ): OrcamentoRecord | null {
   const state = loadEnterpriseState();
   if (!state || !state.orcamentos) return null;
   const idx = state.orcamentos.findIndex((o) => o.id === id);
   if (idx === -1) return null;
-  state.orcamentos[idx] = { ...state.orcamentos[idx], ...updates, updated_at: new Date().toISOString() };
+  state.orcamentos[idx] = {
+    ...state.orcamentos[idx],
+    ...updates,
+    updated_at: new Date().toISOString(),
+  };
   saveEnterpriseState(state);
   return state.orcamentos[idx];
 }
@@ -523,13 +646,28 @@ export function createConector(
 
 export function updateConector(
   id: string,
-  updates: Partial<Pick<ConectorRecord, 'nome' | 'descricao' | 'tipo' | 'configuracao' | 'credenciais_armazenadas' | 'ativo' | 'empresa_id'>>,
+  updates: Partial<
+    Pick<
+      ConectorRecord,
+      | 'nome'
+      | 'descricao'
+      | 'tipo'
+      | 'configuracao'
+      | 'credenciais_armazenadas'
+      | 'ativo'
+      | 'empresa_id'
+    >
+  >,
 ): ConectorRecord | null {
   const state = loadEnterpriseState();
   if (!state || !state.connectores) return null;
   const idx = state.connectores.findIndex((c) => c.id === id);
   if (idx === -1) return null;
-  state.connectores[idx] = { ...state.connectores[idx], ...updates, updated_at: new Date().toISOString() };
+  state.connectores[idx] = {
+    ...state.connectores[idx],
+    ...updates,
+    updated_at: new Date().toISOString(),
+  };
   saveEnterpriseState(state);
   return state.connectores[idx];
 }
