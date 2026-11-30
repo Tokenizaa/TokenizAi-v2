@@ -17,6 +17,7 @@ create table if not exists project_sources (
   unique(project_id, source_uri)
 );
 create index if not exists idx_project_sources_project on project_sources(project_id);
+create unique index if not exists idx_project_sources_one_primary on project_sources(project_id) where is_primary;
 
 create table if not exists project_import_runs (
   id uuid primary key default uuid_generate_v4(),
