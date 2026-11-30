@@ -1,0 +1,33 @@
+name: Project Knowledge Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/services/project-knowledge.ts'
+      - 'server.ts'
+      - 'src/services/api.ts'
+      - 'src/modules/projects/ProjectsView.tsx'
+      - 'supabase/migrations/012_project_knowledge_acquisition.sql'
+      - '.github/workflows/project-knowledge-validation.yml'
+  workflow_dispatch:
+
+jobs:
+  validate-project-knowledge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Transpile server entry and knowledge service
+        run: |
+          npx esbuild server.ts --platform=node --format=esm --packages=external --outfile=/tmp/tokenizai-server-check.mjs
+          npx esbuild server/services/project-knowledge.ts --platform=node --format=esm --packages=external --outfile=/tmp/project-knowledge-check.mjs
+      - name: Build production frontend
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
