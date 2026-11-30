@@ -51,6 +51,17 @@ function decodeBase64(value: string): string {
   return new TextDecoder().decode(bytes);
 }
 
+function redactSecrets(value: string): string {
+  return value
+    .replace(/((?:password|passwd|secret|token|api[_-]?key|private[_-]?key|client[_-]?secret)\\s*[:=]\\s*)(['"]?)[^\\s,'"};]+\\2/gi, '$1[REDACTED]')
+    .replace(/(Bearer\\s+)[A-Za-z0-9._~+\\/-]+/gi, '$1[REDACTED]')
+    .replace(/(-----BEGIN [A-Z ]*PRIVATE KEY-----)[\\s\\S]*?(-----END [A-Z ]*PRIVATE KEY-----)/g, '$1[REDACTED]$2');
+}
+
+function safeExcerpt(value: string, limit: number): string {
+  return redactSecrets(value).slice(0, limit);
+}
+
 function stableKey(type: string, key: string): string {
   return `${type}:${key.toLowerCase().replace(/[^a-z0-9._/-]+/g, '-').slice(0, 220)}`;
 }
@@ -195,12 +206,12 @@ export async function importGitHubProjectKnowledge(input: GitHubKnowledgeImportI
       }
       if (file.kind === 'dependency_manifest') {
         add('dependency', file.path, file.path, 'Manifesto de dependências/configuração detectado.', {
-          path: file.path, excerpt: file.content.slice(0, 12000),
+          path: file.path, excerpt: safeExcerpt(file.content, 12000),
         }, evidence);
       }
       if (file.kind === 'database') {
         add('database', file.path, file.path, 'Arquivo de banco, schema ou migration identificado.', {
-          path: file.path, migration: /migration/i.test(file.path), excerpt: file.content.slice(0, 16000),
+          path: file.path, migration: /migration/i.test(file.path), excerpt: safeExcerpt(file.content, 16000),
         }, evidence);
       }
       if (file.kind === 'infrastructure') {
