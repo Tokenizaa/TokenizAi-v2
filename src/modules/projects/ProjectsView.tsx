@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Calendar, CheckSquare, Edit3, FolderGit2, Plus, Square } from 'lucide-react';
 import {
   PageHeader,
@@ -48,6 +48,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [internalCreateOpen, setInternalCreateOpen] = useState(false);
   const [noteInput, setNoteInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [sourceRepository, setSourceRepository] = useState('');
+  const [sourceRef, setSourceRef] = useState('');
+  const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+  const [knowledgeImporting, setKnowledgeImporting] = useState(false);
+  const [projectKnowledge, setProjectKnowledge] = useState<{
+    sources: any[]; importRuns: any[]; items: any[]; relationships: any[]; snapshots: any[];
+  } | null>(null);
 
   const [editForm, setEditForm] = useState({
     name: '',
@@ -84,6 +91,36 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     () => projects.find((p) => p.id === selectedId) || null,
     [projects, selectedId],
   );
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedId) {
+      setProjectKnowledge(null);
+      return;
+    }
+    setKnowledgeLoading(true);
+    PlatformApi.getProjectKnowledge(selectedId)
+      .then((response) => { if (active) setProjectKnowledge(response.knowledge); })
+      .catch(() => { if (active) setProjectKnowledge(null); })
+      .finally(() => { if (active) setKnowledgeLoading(false); });
+    return () => { active = false; };
+  }, [selectedId]);
+
+  const handleImportKnowledge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProject || !sourceRepository.trim()) return;
+    setKnowledgeImporting(true);
+    try {
+      const response = await PlatformApi.importProjectGitHub(selectedProject.id, sourceRepository.trim(), sourceRef.trim() || undefined);
+      const latest = await PlatformApi.getProjectKnowledge(selectedProject.id);
+      setProjectKnowledge(latest.knowledge);
+      onToast(`Conhecimento importado: ${response.knowledge.fileCount} arquivos, ${response.knowledge.knowledgeItemCount} itens e ${response.knowledge.relationshipCount} relações.`);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Falha ao importar conhecimento do repositório.');
+    } finally {
+      setKnowledgeImporting(false);
+    }
+  };
 
   const openProjectDrawer = (proj: ProjectRecord, startEditing = false) => {
     setSelectedId(proj.id);
@@ -684,6 +721,59 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 </div>
               </>
             )}
+
+            {/* Project knowledge acquisition */}
+            <section className="space-y-3 rounded-xl border border-line p-4">
+              <div>
+                <h3 className="text-sm font-semibold text-ink">Conhecimento do projeto original</h3>
+                <p className="text-xs text-ink-subtle mt-1">Importe uma fonte GitHub para construir e persistir o inventário e a memória arquitetural. A origem não será modificada.</p>
+              </div>
+              <form onSubmit={handleImportKnowledge} className="grid grid-cols-1 sm:grid-cols-[1fr_140px_auto] gap-2">
+                <input
+                  value={sourceRepository}
+                  onChange={(event) => setSourceRepository(event.target.value)}
+                  placeholder="owner/repository"
+                  aria-label="Repositório GitHub"
+                  className="min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"
+                  required
+                />
+                <input
+                  value={sourceRef}
+                  onChange={(event) => setSourceRef(event.target.value)}
+                  placeholder="Branch ou tag (opcional)"
+                  aria-label="Branch ou tag"
+                  className="min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"
+                />
+                <button type="submit" disabled={knowledgeImporting || saving} className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                  {knowledgeImporting ? 'Importando…' : 'Adquirir conhecimento'}
+                </button>
+              </form>
+              {knowledgeLoading ? (
+                <p className="text-xs text-ink-subtle">Carregando memória persistida…</p>
+              ) : projectKnowledge ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="rounded-lg bg-surface-subtle p-3"><div className="text-lg font-semibold text-ink">{projectKnowledge.sources.length}</div><div className="text-[11px] text-ink-subtle">Fontes</div></div>
+                  <div className="rounded-lg bg-surface-subtle p-3"><div className="text-lg font-semibold text-ink">{projectKnowledge.items.length}</div><div className="text-[11px] text-ink-subtle">Itens de conhecimento</div></div>
+                  <div className="rounded-lg bg-surface-subtle p-3"><div className="text-lg font-semibold text-ink">{projectKnowledge.relationships.length}</div><div className="text-[11px] text-ink-subtle">Relações</div></div>
+                  <div className="rounded-lg bg-surface-subtle p-3"><div className="text-lg font-semibold text-ink">{projectKnowledge.snapshots.length}</div><div className="text-[11px] text-ink-subtle">Snapshots</div></div>
+                </div>
+              ) : (
+                <p className="text-xs text-ink-subtle">Ainda não há memória arquitetural persistida para este projeto.</p>
+              )}
+              {projectKnowledge?.sources?.map((source) => (
+                <a key={source.id} href={source.source_uri} target="_blank" rel="noreferrer" className="block text-xs text-accent underline">
+                  {source.repository_full_name || source.source_uri} · {source.last_seen_commit_sha?.slice(0, 8) || 'sem commit'}
+                </a>
+              ))}
+              {projectKnowledge?.items?.slice(0, 12).map((item) => (
+                <div key={item.id} className="border-t border-line pt-2">
+                  <div className="text-xs font-medium text-ink">{item.name}</div>
+                  <div className="text-[11px] text-ink-subtle">{item.item_type} · {item.description || 'Sem descrição'} · confiança {Math.round((item.confidence || 0) * 100)}%</div>
+                  {Array.isArray(item.evidence) && item.evidence[0]?.path && <div className="text-[10px] font-mono text-ink-subtle">{item.evidence[0].path}</div>}
+                </div>
+              ))}
+              {projectKnowledge?.importRuns?.[0]?.summary && <p className="text-[11px] text-ink-subtle">{projectKnowledge.importRuns[0].summary}</p>}
+            </section>
 
             {/* Deliverables Checklist */}
             <div className="space-y-3">
