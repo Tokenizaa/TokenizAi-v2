@@ -46,6 +46,7 @@ import {
 } from './server/services/execution-orchestrator.ts';
 import { startDevLifecycle } from './server/lifecycle/dev-lifecycle.ts';
 import { createFallbackWorkers } from './server/services/worker-manager.ts';
+import { getProjectKnowledge, importGitHubProjectKnowledge } from './server/services/project-knowledge.ts';
 
 const VALID_ROLES: TokenizAiRole[] = [
   'Diretoria Executiva',
@@ -681,6 +682,44 @@ export function buildApp(): express.Application {
 
     await persistState(enterpriseState);
     res.json({ ok: true, project });
+  });
+
+  // Project knowledge: import the original source and persist its architecture inventory.
+  app.post('/api/enterprise/projects/:id/sources/github', requirePermission('enterprise:projects:write'), async (req: Request, res: Response) => {
+    const projectId = req.params.id;
+    const project = enterpriseState.projects.find((item) => item.id === projectId);
+    if (!project) {
+      res.status(404).json({ error: 'Projeto empresarial não encontrado.' });
+      return;
+    }
+    const { repository, ref } = req.body as { repository?: string; ref?: string };
+    if (!repository || typeof repository !== 'string') {
+      res.status(400).json({ error: 'Informe repository no formato owner/repository.' });
+      return;
+    }
+    try {
+      const result = await importGitHubProjectKnowledge({ projectId, repository, ref });
+      res.status(201).json({ ok: true, knowledge: result });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao importar conhecimento do projeto.';
+      res.status(422).json({ ok: false, error: message });
+    }
+  });
+
+  app.get('/api/enterprise/projects/:id/knowledge', requirePermission('read'), async (req: Request, res: Response) => {
+    const projectId = req.params.id;
+    const project = enterpriseState.projects.find((item) => item.id === projectId);
+    if (!project) {
+      res.status(404).json({ error: 'Projeto empresarial não encontrado.' });
+      return;
+    }
+    try {
+      const knowledge = await getProjectKnowledge(projectId);
+      res.json({ ok: true, projectId, knowledge });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao consultar conhecimento do projeto.';
+      res.status(503).json({ ok: false, error: message });
+    }
   });
 
   app.post('/api/enterprise/clients', requirePermission('enterprise:crm:write'), async (req: Request, res: Response) => {
