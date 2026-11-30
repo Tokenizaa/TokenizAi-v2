@@ -15,6 +15,19 @@ on:
 jobs:
   validate-project-knowledge:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tokenizai_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tokenizai_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +39,9 @@ jobs:
         run: |
           npx esbuild server.ts --platform=node --format=esm --packages=external --outfile=/tmp/tokenizai-server-check.mjs
           npx esbuild server/services/project-knowledge.ts --platform=node --format=esm --packages=external --outfile=/tmp/project-knowledge-check.mjs
+      - name: Validate knowledge migration on PostgreSQL
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d tokenizai_test -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' -c 'CREATE TABLE projetos (id text PRIMARY KEY);' -f supabase/migrations/012_project_knowledge_acquisition.sql
       - name: Build production frontend
         run: npm run build
         env:
