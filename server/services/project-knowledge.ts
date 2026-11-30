@@ -91,6 +91,8 @@ export async function importGitHubProjectKnowledge(input: GitHubKnowledgeImportI
   if (treeResponse.truncated) throw new Error('GitHub returned a truncated repository tree; import was stopped to avoid incomplete knowledge.');
 
   const sourceUri = `https://github.com/${repo.full_name}`;
+  const { error: primaryResetError } = await db.from('project_sources').update({ is_primary: false }).eq('project_id', projectId);
+  if (primaryResetError) throw primaryResetError;
   const { data: source, error: sourceError } = await db.from('project_sources').upsert({
     project_id: projectId,
     source_type: 'github',
