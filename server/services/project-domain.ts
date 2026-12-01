@@ -355,6 +355,7 @@ export class ProjectDomainService {
 
   async createProjectSource(input: ProjectSourceInput, actor: string): Promise<any> {
     const source = await this.repo.createProjectSource({
+      id: `src-${Date.now()}`,
       projeto_id: input.projetoId,
       empresa_id: input.empresaId || null,
       provider: input.provider,
@@ -407,6 +408,7 @@ export class ProjectDomainService {
 
   async createProjectImport(input: ProjectImportInput, actor: string): Promise<any> {
     const importacao = await this.repo.createProjectImport({
+      id: `imp-${Date.now()}`,
       projeto_id: input.projetoId,
       project_source_id: input.projectSourceId || null,
       empresa_id: input.empresaId || null,
@@ -776,6 +778,22 @@ export class ProjectDomainService {
     return this.repo.listProjectComponents(projetoId, empresaId);
   }
 
+  async updateProjectComponent(id: string, patch: any, actor?: string): Promise<any | null> {
+    const updated = await this.repo.updateProjectComponent(id, patch);
+    if (actor && updated) {
+      appendAudit(actor, `Atualizou componente ${id}`, id, 'Plataforma');
+    }
+    return updated;
+  }
+
+  async deleteProjectComponent(id: string, actor?: string): Promise<boolean> {
+    const ok = await this.repo.deleteProjectComponent(id);
+    if (ok && actor) {
+      appendAudit(actor, `Excluiu componente ${id}`, id, 'Plataforma');
+    }
+    return ok;
+  }
+
   // ------------------------------------------------------------------
   // Project Databases (migracao 014)
   // ------------------------------------------------------------------
@@ -809,6 +827,22 @@ export class ProjectDomainService {
 
   async listProjectDatabases(projetoId: string, empresaId?: string | null): Promise<any[]> {
     return this.repo.listProjectDatabases(projetoId, empresaId);
+  }
+
+  async updateProjectDatabase(id: string, patch: any, actor?: string): Promise<any | null> {
+    const updated = await this.repo.updateProjectDatabase(id, patch);
+    if (actor && updated) {
+      appendAudit(actor, `Atualizou banco de dados ${id}`, id, 'Plataforma');
+    }
+    return updated;
+  }
+
+  async deleteProjectDatabase(id: string, actor?: string): Promise<boolean> {
+    const ok = await this.repo.deleteProjectDatabase(id);
+    if (ok && actor) {
+      appendAudit(actor, `Excluiu banco de dados ${id}`, id, 'Plataforma');
+    }
+    return ok;
   }
 
   // ------------------------------------------------------------------
@@ -845,6 +879,22 @@ export class ProjectDomainService {
     return this.repo.listProjectInfrastructure(projetoId, empresaId);
   }
 
+  async updateProjectInfrastructure(id: string, patch: any, actor?: string): Promise<any | null> {
+    const updated = await this.repo.updateProjectInfrastructure(id, patch);
+    if (actor && updated) {
+      appendAudit(actor, `Atualizou infraestrutura ${id}`, id, 'Plataforma');
+    }
+    return updated;
+  }
+
+  async deleteProjectInfrastructure(id: string, actor?: string): Promise<boolean> {
+    const ok = await this.repo.deleteProjectInfrastructure(id);
+    if (ok && actor) {
+      appendAudit(actor, `Excluiu infraestrutura ${id}`, id, 'Plataforma');
+    }
+    return ok;
+  }
+
   // ------------------------------------------------------------------
   // Project Integrations (migracao 014)
   // ------------------------------------------------------------------
@@ -877,6 +927,22 @@ export class ProjectDomainService {
 
   async listProjectIntegrations(projetoId: string, empresaId?: string | null): Promise<any[]> {
     return this.repo.listProjectIntegrations(projetoId, empresaId);
+  }
+
+  async updateProjectIntegration(id: string, patch: any, actor?: string): Promise<any | null> {
+    const updated = await this.repo.updateProjectIntegration(id, patch);
+    if (actor && updated) {
+      appendAudit(actor, `Atualizou integração ${id}`, id, 'Plataforma');
+    }
+    return updated;
+  }
+
+  async deleteProjectIntegration(id: string, actor?: string): Promise<boolean> {
+    const ok = await this.repo.deleteProjectIntegration(id);
+    if (ok && actor) {
+      appendAudit(actor, `Excluiu integração ${id}`, id, 'Plataforma');
+    }
+    return ok;
   }
 
   // ------------------------------------------------------------------

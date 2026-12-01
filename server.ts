@@ -381,6 +381,30 @@ export function buildApp(): express.Application {
     });
   });
 
+  // Health check específico do módulo Projetos
+  app.get('/api/health/projects', (_req: Request, res: Response) => {
+    const supabaseOk = (projectDomainService as any).repo.isSupabaseAvailable();
+    const snapshot = (projectDomainService as any).repo.getSnapshot();
+    res.json({
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      module: 'projetos',
+      supabase_configured: supabaseOk,
+      persistence: 'arquivo' + (supabaseOk ? ' + supabase' : ''),
+      contagem: {
+        projetos: snapshot.projects?.length ?? 0,
+        fontes: snapshot.projectSources?.length ?? 0,
+        importacoes: snapshot.projectImports?.length ?? 0,
+        auditorias: snapshot.projectAudits?.length ?? 0,
+        findings: snapshot.projectAuditFindings?.length ?? 0,
+        componentes: snapshot.projectComponents?.length ?? 0,
+        bancos: snapshot.projectDatabases?.length ?? 0,
+        infraestrutura: snapshot.projectInfrastructure?.length ?? 0,
+        integracaoes: snapshot.projectIntegrations?.length ?? 0,
+      },
+    });
+  });
+
   // ============================================================================
   // Workspace Session & Actor Identity (non-admin role switching; admin requires passcode)
   // ============================================================================

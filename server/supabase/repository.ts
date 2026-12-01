@@ -34,7 +34,6 @@ function persistToFile(state: EnterpriseDataState): void {
     ensureDataDir();
     fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), { encoding: 'utf8' });
   } catch (err) {
-    // Não quebrar a aplicação se a persistência em arquivo falhar
     console.warn('[SupabaseRepository] Falha ao persistir estado em arquivo:', err instanceof Error ? err.message : String(err));
   }
 }
