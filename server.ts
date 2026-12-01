@@ -1200,6 +1200,53 @@ export function buildApp(): express.Application {
     },
   );
 
+  app.patch(
+    '/api/enterprise/projects/:id/components/:componentId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, componentId } = req.params;
+      const patch = req.body as any;
+      try {
+        const updated = await projectDomainService.updateProjectComponent(componentId, patch);
+        if (!updated) {
+          res.status(404).json({ error: 'Componente não encontrado.' });
+          return;
+        }
+        appendAudit(actor, `Atualizou componente ${componentId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true, component: updated });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao atualizar componente.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/enterprise/projects/:id/components/:componentId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, componentId } = req.params;
+      try {
+        const ok = await projectDomainService.deleteProjectComponent(componentId);
+        if (!ok) {
+          res.status(404).json({ error: 'Componente não encontrado.' });
+          return;
+        }
+        appendAudit(actor, `Excluiu componente ${componentId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao excluir componente.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
   // ============================================================================
   // Rotas de bancos de dados de projeto (migracao 014)
   // ============================================================================
@@ -1246,6 +1293,53 @@ export function buildApp(): express.Application {
       } catch (err) {
         res.status(500).json({
           error: 'Falha ao criar banco de dados.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/enterprise/projects/:id/databases/:databaseId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, databaseId } = req.params;
+      const patch = req.body as any;
+      try {
+        const updated = await projectDomainService.updateProjectDatabase(databaseId, patch);
+        if (!updated) {
+          res.status(404).json({ error: 'Banco de dados não encontrado.' });
+          return;
+        }
+        appendAudit(actor, `Atualizou banco de dados ${databaseId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true, database: updated });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao atualizar banco de dados.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/enterprise/projects/:id/databases/:databaseId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, databaseId } = req.params;
+      try {
+        const ok = await projectDomainService.deleteProjectDatabase(databaseId);
+        if (!ok) {
+          res.status(404).json({ error: 'Banco de dados não encontrado.' });
+          return;
+        }
+        appendAudit(actor, `Excluiu banco de dados ${databaseId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao excluir banco de dados.',
           detail: err instanceof Error ? err.message : String(err),
         });
       }
@@ -1304,6 +1398,53 @@ export function buildApp(): express.Application {
     },
   );
 
+  app.patch(
+    '/api/enterprise/projects/:id/infrastructure/:infrastructureId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, infrastructureId } = req.params;
+      const patch = req.body as any;
+      try {
+        const updated = await projectDomainService.updateProjectInfrastructure(infrastructureId, patch);
+        if (!updated) {
+          res.status(404).json({ error: 'Infraestrutura não encontrada.' });
+          return;
+        }
+        appendAudit(actor, `Atualizou infraestrutura ${infrastructureId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true, infrastructure: updated });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao atualizar infraestrutura.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/enterprise/projects/:id/infrastructure/:infrastructureId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, infrastructureId } = req.params;
+      try {
+        const ok = await projectDomainService.deleteProjectInfrastructure(infrastructureId);
+        if (!ok) {
+          res.status(404).json({ error: 'Infraestrutura não encontrada.' });
+          return;
+        }
+        appendAudit(actor, `Excluiu infraestrutura ${infrastructureId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao excluir infraestrutura.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
   // ============================================================================
   // Rotas de integrações de projeto (migracao 014)
   // ============================================================================
@@ -1350,6 +1491,53 @@ export function buildApp(): express.Application {
       } catch (err) {
         res.status(500).json({
           error: 'Falha ao criar integração.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/enterprise/projects/:id/integrations/:integrationId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, integrationId } = req.params;
+      const patch = req.body as any;
+      try {
+        const updated = await projectDomainService.updateProjectIntegration(integrationId, patch);
+        if (!updated) {
+          res.status(404).json({ error: 'Integração não encontrada.' });
+          return;
+        }
+        appendAudit(actor, `Atualizou integração ${integrationId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true, integration: updated });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao atualizar integração.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/enterprise/projects/:id/integrations/:integrationId',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id, integrationId } = req.params;
+      try {
+        const ok = await projectDomainService.deleteProjectIntegration(integrationId);
+        if (!ok) {
+          res.status(404).json({ error: 'Integração não encontrada.' });
+          return;
+        }
+        appendAudit(actor, `Excluiu integração ${integrationId} do projeto ${id}`, id, 'Plataforma');
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao excluir integração.',
           detail: err instanceof Error ? err.message : String(err),
         });
       }

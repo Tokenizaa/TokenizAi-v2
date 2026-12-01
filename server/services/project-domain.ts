@@ -10,6 +10,7 @@ import type {
   ProjectInfrastructure,
   ProjectIntegration,
 } from '../../src/types/platform.ts';
+import { INITIAL_ENTERPRISE_DATA } from '../../src/data/enterpriseSeed.ts';
 import { SupabaseRepository } from '../supabase/repository.ts';
 import {
   getSupabaseAdmin,
@@ -206,7 +207,7 @@ export class ProjectDomainService {
   private repo: SupabaseRepository;
 
   constructor() {
-    this.repo = new SupabaseRepository({} as any);
+    this.repo = new SupabaseRepository(INITIAL_ENTERPRISE_DATA);
   }
 
   // ------------------------------------------------------------------
@@ -748,6 +749,7 @@ export class ProjectDomainService {
 
   async createProjectComponent(input: ProjectComponentInput, actor: string): Promise<any> {
     const component = await this.repo.createProjectComponent({
+      id: `cmp-${Date.now()}`,
       projeto_id: input.projetoId,
       empresa_id: input.empresaId || null,
       nome: input.nome,
@@ -780,6 +782,7 @@ export class ProjectDomainService {
 
   async createProjectDatabase(input: ProjectDatabaseInput, actor: string): Promise<any> {
     const database = await this.repo.createProjectDatabase({
+      id: `db-${Date.now()}`,
       projeto_id: input.projetoId,
       empresa_id: input.empresaId || null,
       nome: input.nome,
@@ -814,6 +817,7 @@ export class ProjectDomainService {
 
   async createProjectInfrastructure(input: ProjectInfrastructureInput, actor: string): Promise<any> {
     const infrastructure = await this.repo.createProjectInfrastructure({
+      id: `infra-${Date.now()}`,
       projeto_id: input.projetoId,
       empresa_id: input.empresaId || null,
       nome: input.nome,
@@ -847,6 +851,7 @@ export class ProjectDomainService {
 
   async createProjectIntegration(input: ProjectIntegrationInput, actor: string): Promise<any> {
     const integration = await this.repo.createProjectIntegration({
+      id: `int-${Date.now()}`,
       projeto_id: input.projetoId,
       empresa_id: input.empresaId || null,
       nome: input.nome,

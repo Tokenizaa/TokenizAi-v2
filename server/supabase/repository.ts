@@ -10,6 +10,8 @@ import type {
   ProjectRecord,
   SubscriptionRecord,
 } from '../../src/types/platform.ts';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
@@ -17,6 +19,37 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const supabaseConfigured =
   Boolean(SUPABASE_URL) && Boolean(SUPABASE_ANON_KEY) && Boolean(SUPABASE_SERVICE_ROLE_KEY);
+
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const STATE_FILE = path.join(DATA_DIR, 'enterprise-state.json');
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+
+function persistToFile(state: EnterpriseDataState): void {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), { encoding: 'utf8' });
+  } catch (err) {
+    // Não quebrar a aplicação se a persistência em arquivo falhar
+    console.warn('[SupabaseRepository] Falha ao persistir estado em arquivo:', err instanceof Error ? err.message : String(err));
+  }
+}
+
+function loadFromFile(): EnterpriseDataState | null {
+  try {
+    if (fs.existsSync(STATE_FILE)) {
+      const raw = fs.readFileSync(STATE_FILE, { encoding: 'utf8' });
+      return JSON.parse(raw) as EnterpriseDataState;
+    }
+  } catch (err) {
+    console.warn('[SupabaseRepository] Falha ao carregar estado do arquivo:', err instanceof Error ? err.message : String(err));
+  }
+  return null;
+}
 
 const serviceRoleHeaders = {
   apikey: SUPABASE_SERVICE_ROLE_KEY,
@@ -81,8 +114,49 @@ export class SupabaseRepository {
   private useSupabase: boolean;
 
   constructor(initialState: EnterpriseDataState) {
-    this.mem = structuredClone(initialState);
+    const persisted = loadFromFile();
+    this.mem = structuredClone(persisted ?? initialState);
+    // Garante que todos os campos de coleção existam, mesmo que ausentes
+    // no estado inicial ou no arquivo persistido.
+    this.mem.projects = this.mem.projects ?? [];
+    this.mem.clients = this.mem.clients ?? [];
+    this.mem.deals = this.mem.deals ?? [];
+    this.mem.products = this.mem.products ?? [];
+    this.mem.subscriptions = this.mem.subscriptions ?? [];
+    this.mem.financeEntries = this.mem.financeEntries ?? [];
+    this.mem.automations = this.mem.automations ?? [];
+    this.mem.users = this.mem.users ?? [];
+    this.mem.auditLogs = this.mem.auditLogs ?? [];
+    this.mem.runs = this.mem.runs ?? [];
+    this.mem.activities = this.mem.activities ?? [];
+    this.mem.departamentos = this.mem.departamentos ?? [];
+    this.mem.agentesEmpresariais = this.mem.agentesEmpresariais ?? [];
+    this.mem.equipes = this.mem.equipes ?? [];
+    this.mem.empresas = this.mem.empresas ?? [];
+    this.mem.orcamentos = this.mem.orcamentos ?? [];
+    this.mem.connectores = this.mem.connectores ?? [];
+    this.mem.agentesRuntime = this.mem.agentesRuntime ?? [];
+    this.mem.agenteLifecycleEvents = this.mem.agenteLifecycleEvents ?? [];
+    this.mem.tasks = this.mem.tasks ?? [];
+    this.mem.executions = this.mem.executions ?? [];
+    // Novas coleções (migracao 014 - modelo de conhecimento)
+    this.mem.projectSources = this.mem.projectSources ?? [];
+    this.mem.projectImports = this.mem.projectImports ?? [];
+    this.mem.projectAudits = this.mem.projectAudits ?? [];
+    this.mem.projectAuditFindings = this.mem.projectAuditFindings ?? [];
+    this.mem.projectTeamAssignments = this.mem.projectTeamAssignments ?? [];
+    this.mem.projectExecutionPlans = this.mem.projectExecutionPlans ?? [];
+    this.mem.projectExecutionPlanSteps = this.mem.projectExecutionPlanSteps ?? [];
+    this.mem.projectComponents = this.mem.projectComponents ?? [];
+    this.mem.projectDatabases = this.mem.projectDatabases ?? [];
+    this.mem.projectInfrastructure = this.mem.projectInfrastructure ?? [];
+    this.mem.projectIntegrations = this.mem.projectIntegrations ?? [];
     this.useSupabase = supabaseConfigured;
+    if (persisted) {
+      console.log('[SupabaseRepository] Estado restaurado do arquivo de persistência.');
+    } else {
+      console.log('[SupabaseRepository] Estado inicializado com dados fornecidos.');
+    }
   }
 
   isSupabaseAvailable(): boolean {
@@ -114,6 +188,7 @@ export class SupabaseRepository {
       return this.rowToProject(data);
     }
     this.mem.projects.unshift(project);
+    persistToFile(this.mem);
     return project;
   }
 
@@ -132,6 +207,7 @@ export class SupabaseRepository {
     const idx = this.mem.projects.findIndex((p) => p.id === id);
     if (idx === -1) return null;
     this.mem.projects[idx] = { ...this.mem.projects[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projects[idx];
   }
 
@@ -144,6 +220,7 @@ export class SupabaseRepository {
     const idx = this.mem.projects.findIndex((p) => p.id === id);
     if (idx === -1) return false;
     this.mem.projects.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -181,6 +258,7 @@ export class SupabaseRepository {
       project.deliverables = project.deliverables || [];
       project.deliverables.push(deliverable);
     }
+    persistToFile(this.mem);
     return deliverable;
   }
 
@@ -240,6 +318,7 @@ export class SupabaseRepository {
       project.activities = project.activities || [];
       project.activities.push(activity);
     }
+    persistToFile(this.mem);
     return activity;
   }
 
@@ -1052,6 +1131,7 @@ export class SupabaseRepository {
     }
     this.mem.projectSources = this.mem.projectSources ?? [];
     this.mem.projectSources.push(source);
+    persistToFile(this.mem);
     return source;
   }
 
@@ -1063,6 +1143,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectSources?.findIndex((s: any) => s.id === id);
     if (idx === -1) return null;
     this.mem.projectSources[idx] = { ...this.mem.projectSources[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectSources[idx];
   }
 
@@ -1075,6 +1156,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectSources?.findIndex((s: any) => s.id === id);
     if (idx === -1) return false;
     this.mem.projectSources.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1102,6 +1184,7 @@ export class SupabaseRepository {
     }
     this.mem.projectImports = this.mem.projectImports ?? [];
     this.mem.projectImports.push(importacao);
+    persistToFile(this.mem);
     return importacao;
   }
 
@@ -1113,6 +1196,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectImports?.findIndex((i: any) => i.id === id);
     if (idx === -1) return null;
     this.mem.projectImports[idx] = { ...this.mem.projectImports[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectImports[idx];
   }
 
@@ -1125,6 +1209,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectImports?.findIndex((i: any) => i.id === id);
     if (idx === -1) return false;
     this.mem.projectImports.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1152,6 +1237,7 @@ export class SupabaseRepository {
     }
     this.mem.projectAudits = this.mem.projectAudits ?? [];
     this.mem.projectAudits.push(auditoria);
+    persistToFile(this.mem);
     return auditoria;
   }
 
@@ -1163,6 +1249,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectAudits?.findIndex((a: any) => a.id === id);
     if (idx === -1) return null;
     this.mem.projectAudits[idx] = { ...this.mem.projectAudits[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectAudits[idx];
   }
 
@@ -1175,6 +1262,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectAudits?.findIndex((a: any) => a.id === id);
     if (idx === -1) return false;
     this.mem.projectAudits.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1204,6 +1292,7 @@ export class SupabaseRepository {
     }
     this.mem.projectAuditFindings = this.mem.projectAuditFindings ?? [];
     this.mem.projectAuditFindings.push(finding);
+    persistToFile(this.mem);
     return finding;
   }
 
@@ -1215,6 +1304,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectAuditFindings?.findIndex((f: any) => f.id === id);
     if (idx === -1) return null;
     this.mem.projectAuditFindings[idx] = { ...this.mem.projectAuditFindings[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectAuditFindings[idx];
   }
 
@@ -1227,6 +1317,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectAuditFindings?.findIndex((f: any) => f.id === id);
     if (idx === -1) return false;
     this.mem.projectAuditFindings.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1254,6 +1345,7 @@ export class SupabaseRepository {
     }
     this.mem.projectTeamAssignments = this.mem.projectTeamAssignments ?? [];
     this.mem.projectTeamAssignments.push(assignment);
+    persistToFile(this.mem);
     return assignment;
   }
 
@@ -1265,6 +1357,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectTeamAssignments?.findIndex((t: any) => t.id === id);
     if (idx === -1) return null;
     this.mem.projectTeamAssignments[idx] = { ...this.mem.projectTeamAssignments[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectTeamAssignments[idx];
   }
 
@@ -1277,6 +1370,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectTeamAssignments?.findIndex((t: any) => t.id === id);
     if (idx === -1) return false;
     this.mem.projectTeamAssignments.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1304,6 +1398,7 @@ export class SupabaseRepository {
     }
     this.mem.projectExecutionPlans = this.mem.projectExecutionPlans ?? [];
     this.mem.projectExecutionPlans.push(plan);
+    persistToFile(this.mem);
     return plan;
   }
 
@@ -1315,6 +1410,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectExecutionPlans?.findIndex((p: any) => p.id === id);
     if (idx === -1) return null;
     this.mem.projectExecutionPlans[idx] = { ...this.mem.projectExecutionPlans[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectExecutionPlans[idx];
   }
 
@@ -1327,6 +1423,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectExecutionPlans?.findIndex((p: any) => p.id === id);
     if (idx === -1) return false;
     this.mem.projectExecutionPlans.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1352,6 +1449,7 @@ export class SupabaseRepository {
     }
     this.mem.projectExecutionPlanSteps = this.mem.projectExecutionPlanSteps ?? [];
     this.mem.projectExecutionPlanSteps.push(step);
+    persistToFile(this.mem);
     return step;
   }
 
@@ -1363,6 +1461,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectExecutionPlanSteps?.findIndex((s: any) => s.id === id);
     if (idx === -1) return null;
     this.mem.projectExecutionPlanSteps[idx] = { ...this.mem.projectExecutionPlanSteps[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectExecutionPlanSteps[idx];
   }
 
@@ -1375,6 +1474,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectExecutionPlanSteps?.findIndex((s: any) => s.id === id);
     if (idx === -1) return false;
     this.mem.projectExecutionPlanSteps.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1646,6 +1746,7 @@ export class SupabaseRepository {
     }
     this.mem.projectComponents = this.mem.projectComponents ?? [];
     this.mem.projectComponents.push(component);
+    persistToFile(this.mem);
     return component;
   }
 
@@ -1657,6 +1758,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectComponents?.findIndex((c: any) => c.id === id);
     if (idx === -1) return null;
     this.mem.projectComponents[idx] = { ...this.mem.projectComponents[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectComponents[idx];
   }
 
@@ -1669,6 +1771,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectComponents?.findIndex((c: any) => c.id === id);
     if (idx === -1) return false;
     this.mem.projectComponents.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1696,6 +1799,7 @@ export class SupabaseRepository {
     }
     this.mem.projectDatabases = this.mem.projectDatabases ?? [];
     this.mem.projectDatabases.push(database);
+    persistToFile(this.mem);
     return database;
   }
 
@@ -1707,6 +1811,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectDatabases?.findIndex((d: any) => d.id === id);
     if (idx === -1) return null;
     this.mem.projectDatabases[idx] = { ...this.mem.projectDatabases[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectDatabases[idx];
   }
 
@@ -1719,6 +1824,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectDatabases?.findIndex((d: any) => d.id === id);
     if (idx === -1) return false;
     this.mem.projectDatabases.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1746,6 +1852,7 @@ export class SupabaseRepository {
     }
     this.mem.projectInfrastructure = this.mem.projectInfrastructure ?? [];
     this.mem.projectInfrastructure.push(infrastructure);
+    persistToFile(this.mem);
     return infrastructure;
   }
 
@@ -1757,6 +1864,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectInfrastructure?.findIndex((i: any) => i.id === id);
     if (idx === -1) return null;
     this.mem.projectInfrastructure[idx] = { ...this.mem.projectInfrastructure[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectInfrastructure[idx];
   }
 
@@ -1769,6 +1877,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectInfrastructure?.findIndex((i: any) => i.id === id);
     if (idx === -1) return false;
     this.mem.projectInfrastructure.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 
@@ -1796,6 +1905,7 @@ export class SupabaseRepository {
     }
     this.mem.projectIntegrations = this.mem.projectIntegrations ?? [];
     this.mem.projectIntegrations.push(integration);
+    persistToFile(this.mem);
     return integration;
   }
 
@@ -1807,6 +1917,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectIntegrations?.findIndex((i: any) => i.id === id);
     if (idx === -1) return null;
     this.mem.projectIntegrations[idx] = { ...this.mem.projectIntegrations[idx], ...patch };
+    persistToFile(this.mem);
     return this.mem.projectIntegrations[idx];
   }
 
@@ -1819,6 +1930,7 @@ export class SupabaseRepository {
     const idx = this.mem.projectIntegrations?.findIndex((i: any) => i.id === id);
     if (idx === -1) return false;
     this.mem.projectIntegrations.splice(idx, 1);
+    persistToFile(this.mem);
     return true;
   }
 }
