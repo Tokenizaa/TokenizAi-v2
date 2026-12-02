@@ -135,6 +135,18 @@ export class SupabaseRepository {
     return this.mem.projects[idx];
   }
 
+  async deleteProject(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `projetos?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projects.findIndex((p) => p.id === id);
+    if (idx === -1) return false;
+    this.mem.projects.splice(idx, 1);
+    return true;
+  }
+
   // ------------------------------------------------------------------
   // Entregas de projeto
   // ------------------------------------------------------------------
@@ -1017,6 +1029,356 @@ export class SupabaseRepository {
   }
 
   // ------------------------------------------------------------------
+  // Project Sources (tabela: project_sources)
+  // ------------------------------------------------------------------
+  async listProjectSources(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_sources?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let srcs = this.mem.projectSources ?? [];
+    if (projetoId) srcs = srcs.filter((s: any) => s.projeto_id === projetoId);
+    if (empresaId) srcs = srcs.filter((s: any) => s.empresa_id === empresaId);
+    return srcs;
+  }
+
+  async createProjectSource(source: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_sources', source);
+    }
+    this.mem.projectSources = this.mem.projectSources ?? [];
+    this.mem.projectSources.push(source);
+    return source;
+  }
+
+  async updateProjectSource(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_sources?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectSources?.findIndex((s: any) => s.id === id);
+    if (idx === -1) return null;
+    this.mem.projectSources[idx] = { ...this.mem.projectSources[idx], ...patch };
+    return this.mem.projectSources[idx];
+  }
+
+  async deleteProjectSource(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_sources?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectSources?.findIndex((s: any) => s.id === id);
+    if (idx === -1) return false;
+    this.mem.projectSources.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Imports (tabela: project_imports)
+  // ------------------------------------------------------------------
+  async listProjectImports(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_imports?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let imps = this.mem.projectImports ?? [];
+    if (projetoId) imps = imps.filter((i: any) => i.projeto_id === projetoId);
+    if (empresaId) imps = imps.filter((i: any) => i.empresa_id === empresaId);
+    return imps;
+  }
+
+  async createProjectImport(importacao: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_imports', importacao);
+    }
+    this.mem.projectImports = this.mem.projectImports ?? [];
+    this.mem.projectImports.push(importacao);
+    return importacao;
+  }
+
+  async updateProjectImport(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_imports?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectImports?.findIndex((i: any) => i.id === id);
+    if (idx === -1) return null;
+    this.mem.projectImports[idx] = { ...this.mem.projectImports[idx], ...patch };
+    return this.mem.projectImports[idx];
+  }
+
+  async deleteProjectImport(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_imports?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectImports?.findIndex((i: any) => i.id === id);
+    if (idx === -1) return false;
+    this.mem.projectImports.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Audits (tabela: project_audits)
+  // ------------------------------------------------------------------
+  async listProjectAudits(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_audits?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let auds = this.mem.projectAudits ?? [];
+    if (projetoId) auds = auds.filter((a: any) => a.projeto_id === projetoId);
+    if (empresaId) auds = auds.filter((a: any) => a.empresa_id === empresaId);
+    return auds;
+  }
+
+  async createProjectAudit(auditoria: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_audits', auditoria);
+    }
+    this.mem.projectAudits = this.mem.projectAudits ?? [];
+    this.mem.projectAudits.push(auditoria);
+    return auditoria;
+  }
+
+  async updateProjectAudit(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_audits?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectAudits?.findIndex((a: any) => a.id === id);
+    if (idx === -1) return null;
+    this.mem.projectAudits[idx] = { ...this.mem.projectAudits[idx], ...patch };
+    return this.mem.projectAudits[idx];
+  }
+
+  async deleteProjectAudit(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_audits?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectAudits?.findIndex((a: any) => a.id === id);
+    if (idx === -1) return false;
+    this.mem.projectAudits.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Audit Findings (tabela: project_audit_findings)
+  // ------------------------------------------------------------------
+  async listProjectAuditFindings(projetoId?: string | null, projectAuditId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_audit_findings?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (projectAuditId) path += `&project_audit_id=eq.${projectAuditId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let finds = this.mem.projectAuditFindings ?? [];
+    if (projetoId) finds = finds.filter((f: any) => f.projeto_id === projetoId);
+    if (projectAuditId) finds = finds.filter((f: any) => f.project_audit_id === projectAuditId);
+    if (empresaId) finds = finds.filter((f: any) => f.empresa_id === empresaId);
+    return finds;
+  }
+
+  async createProjectAuditFinding(finding: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_audit_findings', finding);
+    }
+    this.mem.projectAuditFindings = this.mem.projectAuditFindings ?? [];
+    this.mem.projectAuditFindings.push(finding);
+    return finding;
+  }
+
+  async updateProjectAuditFinding(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_audit_findings?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectAuditFindings?.findIndex((f: any) => f.id === id);
+    if (idx === -1) return null;
+    this.mem.projectAuditFindings[idx] = { ...this.mem.projectAuditFindings[idx], ...patch };
+    return this.mem.projectAuditFindings[idx];
+  }
+
+  async deleteProjectAuditFinding(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_audit_findings?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectAuditFindings?.findIndex((f: any) => f.id === id);
+    if (idx === -1) return false;
+    this.mem.projectAuditFindings.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Team Assignments (tabela: project_team_assignments)
+  // ------------------------------------------------------------------
+  async listProjectTeamAssignments(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_team_assignments?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let teams = this.mem.projectTeamAssignments ?? [];
+    if (projetoId) teams = teams.filter((t: any) => t.projeto_id === projetoId);
+    if (empresaId) teams = teams.filter((t: any) => t.empresa_id === empresaId);
+    return teams;
+  }
+
+  async createProjectTeamAssignment(assignment: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_team_assignments', assignment);
+    }
+    this.mem.projectTeamAssignments = this.mem.projectTeamAssignments ?? [];
+    this.mem.projectTeamAssignments.push(assignment);
+    return assignment;
+  }
+
+  async updateProjectTeamAssignment(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_team_assignments?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectTeamAssignments?.findIndex((t: any) => t.id === id);
+    if (idx === -1) return null;
+    this.mem.projectTeamAssignments[idx] = { ...this.mem.projectTeamAssignments[idx], ...patch };
+    return this.mem.projectTeamAssignments[idx];
+  }
+
+  async deleteProjectTeamAssignment(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_team_assignments?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectTeamAssignments?.findIndex((t: any) => t.id === id);
+    if (idx === -1) return false;
+    this.mem.projectTeamAssignments.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Execution Plans (tabela: project_execution_plans)
+  // ------------------------------------------------------------------
+  async listProjectExecutionPlans(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_execution_plans?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let plans = this.mem.projectExecutionPlans ?? [];
+    if (projetoId) plans = plans.filter((p: any) => p.projeto_id === projetoId);
+    if (empresaId) plans = plans.filter((p: any) => p.empresa_id === empresaId);
+    return plans;
+  }
+
+  async createProjectExecutionPlan(plan: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_execution_plans', plan);
+    }
+    this.mem.projectExecutionPlans = this.mem.projectExecutionPlans ?? [];
+    this.mem.projectExecutionPlans.push(plan);
+    return plan;
+  }
+
+  async updateProjectExecutionPlan(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_execution_plans?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectExecutionPlans?.findIndex((p: any) => p.id === id);
+    if (idx === -1) return null;
+    this.mem.projectExecutionPlans[idx] = { ...this.mem.projectExecutionPlans[idx], ...patch };
+    return this.mem.projectExecutionPlans[idx];
+  }
+
+  async deleteProjectExecutionPlan(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_execution_plans?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectExecutionPlans?.findIndex((p: any) => p.id === id);
+    if (idx === -1) return false;
+    this.mem.projectExecutionPlans.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Execution Plan Steps (tabela: project_execution_plan_steps)
+  // ------------------------------------------------------------------
+  async listProjectExecutionPlanSteps(planId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_execution_plan_steps?order=created_at.desc';
+      if (planId) path += `&plan_id=eq.${planId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let steps = this.mem.projectExecutionPlanSteps ?? [];
+    if (planId) steps = steps.filter((s: any) => s.plan_id === planId);
+    return steps;
+  }
+
+  async createProjectExecutionPlanStep(step: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_execution_plan_steps', step);
+    }
+    this.mem.projectExecutionPlanSteps = this.mem.projectExecutionPlanSteps ?? [];
+    this.mem.projectExecutionPlanSteps.push(step);
+    return step;
+  }
+
+  async updateProjectExecutionPlanStep(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_execution_plan_steps?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectExecutionPlanSteps?.findIndex((s: any) => s.id === id);
+    if (idx === -1) return null;
+    this.mem.projectExecutionPlanSteps[idx] = { ...this.mem.projectExecutionPlanSteps[idx], ...patch };
+    return this.mem.projectExecutionPlanSteps[idx];
+  }
+
+  async deleteProjectExecutionPlanStep(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_execution_plan_steps?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectExecutionPlanSteps?.findIndex((s: any) => s.id === id);
+    if (idx === -1) return false;
+    this.mem.projectExecutionPlanSteps.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
   // Snapshot completo (compatibilidade com estado em memoria)
   // ------------------------------------------------------------------
   getSnapshot(): EnterpriseDataState {
@@ -1053,6 +1415,15 @@ export class SupabaseRepository {
       strategic_milestones: p.strategicMilestones || [],
       linked_documents: p.linkedDocuments || [],
       decision_history: p.decisionHistory || [],
+      // Metadados de domínio técnico (migracao 012)
+      project_type: p.projectType || null,
+      audit_state: p.auditState || 'nao_iniciado',
+      import_status: p.importStatus || 'pendente',
+      last_imported_at: p.lastImportedAt || null,
+      executive_summary: p.executiveSummary || null,
+      maturity_score: p.maturityScore || null,
+      detected_technologies: p.detectedTechnologies || [],
+      documentation_found: p.documentationFound || [],
     };
   }
 
@@ -1083,6 +1454,15 @@ export class SupabaseRepository {
       strategicMilestones: row.strategic_milestones || [],
       linkedDocuments: row.linked_documents || [],
       decisionHistory: row.decision_history || [],
+      // Metadados de domínio técnico (migracao 012)
+      projectType: row.project_type || undefined,
+      auditState: row.audit_state || 'nao_iniciado',
+      importStatus: row.import_status || 'pendente',
+      lastImportedAt: row.last_imported_at || undefined,
+      executiveSummary: row.executive_summary || undefined,
+      maturityScore: row.maturity_score || undefined,
+      detectedTechnologies: row.detected_technologies || [],
+      documentationFound: row.documentation_found || [],
       deliverables: [],
       activities: [],
     } as ProjectRecord;
@@ -1240,5 +1620,205 @@ export class SupabaseRepository {
       status: row.status as any,
       amountBRL: Number(row.amount_brl || 0),
     } as FinanceEntry;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Components (tabela: project_components)
+  // ------------------------------------------------------------------
+  async listProjectComponents(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_components?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let comps = this.mem.projectComponents ?? [];
+    if (projetoId) comps = comps.filter((c: any) => c.projeto_id === projetoId);
+    if (empresaId) comps = comps.filter((c: any) => c.empresa_id === empresaId);
+    return comps;
+  }
+
+  async createProjectComponent(component: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_components', component);
+    }
+    this.mem.projectComponents = this.mem.projectComponents ?? [];
+    this.mem.projectComponents.push(component);
+    return component;
+  }
+
+  async updateProjectComponent(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_components?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectComponents?.findIndex((c: any) => c.id === id);
+    if (idx === -1) return null;
+    this.mem.projectComponents[idx] = { ...this.mem.projectComponents[idx], ...patch };
+    return this.mem.projectComponents[idx];
+  }
+
+  async deleteProjectComponent(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_components?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectComponents?.findIndex((c: any) => c.id === id);
+    if (idx === -1) return false;
+    this.mem.projectComponents.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Databases (tabela: project_databases)
+  // ------------------------------------------------------------------
+  async listProjectDatabases(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_databases?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let dbs = this.mem.projectDatabases ?? [];
+    if (projetoId) dbs = dbs.filter((d: any) => d.projeto_id === projetoId);
+    if (empresaId) dbs = dbs.filter((d: any) => d.empresa_id === empresaId);
+    return dbs;
+  }
+
+  async createProjectDatabase(database: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_databases', database);
+    }
+    this.mem.projectDatabases = this.mem.projectDatabases ?? [];
+    this.mem.projectDatabases.push(database);
+    return database;
+  }
+
+  async updateProjectDatabase(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_databases?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectDatabases?.findIndex((d: any) => d.id === id);
+    if (idx === -1) return null;
+    this.mem.projectDatabases[idx] = { ...this.mem.projectDatabases[idx], ...patch };
+    return this.mem.projectDatabases[idx];
+  }
+
+  async deleteProjectDatabase(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_databases?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectDatabases?.findIndex((d: any) => d.id === id);
+    if (idx === -1) return false;
+    this.mem.projectDatabases.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Infrastructure (tabela: project_infrastructure)
+  // ------------------------------------------------------------------
+  async listProjectInfrastructure(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_infrastructure?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let infra = this.mem.projectInfrastructure ?? [];
+    if (projetoId) infra = infra.filter((i: any) => i.projeto_id === projetoId);
+    if (empresaId) infra = infra.filter((i: any) => i.empresa_id === empresaId);
+    return infra;
+  }
+
+  async createProjectInfrastructure(infrastructure: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_infrastructure', infrastructure);
+    }
+    this.mem.projectInfrastructure = this.mem.projectInfrastructure ?? [];
+    this.mem.projectInfrastructure.push(infrastructure);
+    return infrastructure;
+  }
+
+  async updateProjectInfrastructure(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_infrastructure?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectInfrastructure?.findIndex((i: any) => i.id === id);
+    if (idx === -1) return null;
+    this.mem.projectInfrastructure[idx] = { ...this.mem.projectInfrastructure[idx], ...patch };
+    return this.mem.projectInfrastructure[idx];
+  }
+
+  async deleteProjectInfrastructure(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_infrastructure?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectInfrastructure?.findIndex((i: any) => i.id === id);
+    if (idx === -1) return false;
+    this.mem.projectInfrastructure.splice(idx, 1);
+    return true;
+  }
+
+  // ------------------------------------------------------------------
+  // Project Integrations (tabela: project_integrations)
+  // ------------------------------------------------------------------
+  async listProjectIntegrations(projetoId?: string | null, empresaId?: string | null): Promise<any[]> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      let path = 'project_integrations?order=created_at.desc';
+      if (projetoId) path += `&projeto_id=eq.${projetoId}`;
+      if (empresaId) path += `&empresa_id=eq.${empresaId}`;
+      return supabaseFetch('GET', path) ?? [];
+    }
+    let ints = this.mem.projectIntegrations ?? [];
+    if (projetoId) ints = ints.filter((i: any) => i.projeto_id === projetoId);
+    if (empresaId) ints = ints.filter((i: any) => i.empresa_id === empresaId);
+    return ints;
+  }
+
+  async createProjectIntegration(integration: any): Promise<any> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('POST', 'project_integrations', integration);
+    }
+    this.mem.projectIntegrations = this.mem.projectIntegrations ?? [];
+    this.mem.projectIntegrations.push(integration);
+    return integration;
+  }
+
+  async updateProjectIntegration(id: string, patch: any): Promise<any | null> {
+    if (this.useSupabase) {
+      const { supabaseFetchSingle } = getSupabaseAdmin();
+      return supabaseFetchSingle('PATCH', `project_integrations?id=eq.${id}`, patch);
+    }
+    const idx = this.mem.projectIntegrations?.findIndex((i: any) => i.id === id);
+    if (idx === -1) return null;
+    this.mem.projectIntegrations[idx] = { ...this.mem.projectIntegrations[idx], ...patch };
+    return this.mem.projectIntegrations[idx];
+  }
+
+  async deleteProjectIntegration(id: string): Promise<boolean> {
+    if (this.useSupabase) {
+      const { supabaseFetch } = getSupabaseAdmin();
+      await supabaseFetch('DELETE', `project_integrations?id=eq.${id}`);
+      return true;
+    }
+    const idx = this.mem.projectIntegrations?.findIndex((i: any) => i.id === id);
+    if (idx === -1) return false;
+    this.mem.projectIntegrations.splice(idx, 1);
+    return true;
   }
 }

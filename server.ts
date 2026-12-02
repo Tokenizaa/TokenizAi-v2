@@ -73,6 +73,12 @@ import {
 import { startDevLifecycle } from './server/lifecycle/dev-lifecycle.ts';
 import { createFallbackWorkers } from './server/services/worker-manager.ts';
 import { getProjectKnowledge, importGitHubProjectKnowledge } from './server/services/project-knowledge.ts';
+import { projectDomainService } from './server/services/project-domain.ts';
+import {
+  listGitHubRepositories,
+  searchGitHubRepositories,
+  importGitHubRepository,
+} from './server/services/github-import.ts';
 
 const VALID_ROLES: TokenizAiRole[] = [
   'Diretoria Executiva',
@@ -720,7 +726,7 @@ export function buildApp(): express.Application {
     res.json({ ok: true, project });
   });
 
-  // Project knowledge: import the original source and persist its architecture inventory.
+// Project knowledge: import the original source and persist its architecture inventory.
   app.post('/api/enterprise/projects/:id/sources/github', requirePermission('enterprise:projects:write'), async (req: Request, res: Response) => {
     const projectId = req.params.id;
     const project = enterpriseState.projects.find((item) => item.id === projectId);
@@ -757,6 +763,841 @@ export function buildApp(): express.Application {
       res.status(503).json({ ok: false, error: message });
     }
   });
+
+  // ============================================================================
+  // Novas rotas de domínio de projetos (migracao 012)
+  // Fonte de verdade transacional: Supabase
+  // ============================================================================
+
+  app.delete(
+    '/api/enterprise/projects/:id',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      try {
+        const ok = await projectDomainService.deleteProject(id, actor.name);
+        if (!ok) {
+          res.status(404).json({ error: 'Projeto não encontrado.' });
+          return;
+        }
+        res.json({ ok: true, message: 'Projeto excluído com sucesso.' });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao excluir projeto.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/sources',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        provider,
+        sourceType,
+        repositoryUrl,
+        owner,
+        organization,
+        branch,
+        defaultBranch,
+        commitSha,
+        commitMessage,
+        commitAuthoredAt,
+        localPath,
+        detectedLanguages,
+        detectedFrameworks,
+        detectedTechnologies,
+        structureSummary,
+        documentationFiles,
+        empresaId,
+      } = req.body as {
+        provider?: string;
+        sourceType?: string;
+        repositoryUrl?: string;
+        owner?: string;
+        organization?: string;
+        branch?: string;
+        defaultBranch?: string;
+        commitSha?: string;
+        commitMessage?: string;
+        commitAuthoredAt?: string;
+        localPath?: string;
+        detectedLanguages?: string[];
+        detectedFrameworks?: string[];
+        detectedTechnologies?: string[];
+        structureSummary?: Record<string, any>;
+        documentationFiles?: string[];
+        empresaId?: string;
+      };
+
+      if (!provider || !sourceType) {
+        res.status(400).json({ error: 'Provedor e tipo de origem são obrigatórios.' });
+        return;
+      }
+
+      try {
+        const source = await projectDomainService.createProjectSource(
+          {
+            projetoId: id,
+            empresaId,
+            provider: provider as any,
+            sourceType: sourceType as any,
+            repositoryUrl,
+            owner,
+            organization,
+            branch,
+            defaultBranch,
+            commitSha,
+            commitMessage,
+            commitAuthoredAt,
+            localPath,
+            detectedLanguages,
+            detectedFrameworks,
+            detectedTechnologies,
+            structureSummary,
+            documentationFiles,
+          },
+          actor.name,
+        );
+        res.status(201).json({ ok: true, source });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao vincular fonte ao projeto.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/imports',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        importType,
+        projectSourceId,
+        empresaId,
+        commitSha,
+        branch,
+      } = req.body as {
+        importType?: string;
+        projectSourceId?: string;
+        empresaId?: string;
+        commitSha?: string;
+        branch?: string;
+      };
+
+      if (!importType) {
+        res.status(400).json({ error: 'Tipo de importação é obrigatório.' });
+        return;
+      }
+
+      try {
+        const importacao = await projectDomainService.createProjectImport(
+          {
+            projetoId: id,
+            projectSourceId,
+            empresaId,
+            importType: importType as any,
+            commitSha,
+            branch,
+          },
+          actor.name,
+        );
+        res.status(201).json({ ok: true, import: importacao });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar registro de importação.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/audits',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const { projectImportId, empresaId, coordinatorAgentId } = req.body as {
+        projectImportId?: string;
+        empresaId?: string;
+        coordinatorAgentId?: string;
+      };
+
+      try {
+        const auditoria = await projectDomainService.createProjectAudit(
+          {
+            projetoId: id,
+            projectImportId,
+            empresaId,
+            coordinatorAgentId,
+          },
+          actor.name,
+        );
+        res.status(201).json({ ok: true, audit: auditoria });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar auditoria.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/findings',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        projectAuditId,
+        empresaId,
+        domain,
+        maturity,
+        evidence,
+        strengths,
+        problems,
+        risks,
+        pendencies,
+        recommendations,
+        priority,
+        responsibleAgentId,
+        nextAction,
+        completionCriteria,
+      } = req.body as {
+        projectAuditId?: string;
+        empresaId?: string;
+        domain?: string;
+        maturity?: number;
+        evidence?: string[];
+        strengths?: string[];
+        problems?: string[];
+        risks?: string[];
+        pendencies?: string[];
+        recommendations?: string[];
+        priority?: string;
+        responsibleAgentId?: string;
+        nextAction?: string;
+        completionCriteria?: string;
+      };
+
+      if (!domain) {
+        res.status(400).json({ error: 'Domínio de auditoria é obrigatório.' });
+        return;
+      }
+
+      try {
+        const finding = await projectDomainService.createProjectAuditFinding(
+          {
+            projetoId: id,
+            projectAuditId,
+            empresaId,
+            domain: domain as any,
+            maturity,
+            evidence,
+            strengths,
+            problems,
+            risks,
+            pendencies,
+            recommendations,
+            priority: priority as any,
+            responsibleAgentId,
+            nextAction,
+            completionCriteria,
+          },
+          actor.name,
+        );
+        res.status(201).json({ ok: true, finding });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar descoberta de auditoria.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/teams',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        empresaId,
+        agenteEmpresarialId,
+        agenteRuntimeId,
+        papel,
+        responsavel,
+      } = req.body as {
+        empresaId?: string;
+        agenteEmpresarialId?: string;
+        agenteRuntimeId?: string;
+        papel?: string;
+        responsavel?: boolean;
+      };
+
+      if (!papel) {
+        res.status(400).json({ error: 'Papel é obrigatório.' });
+        return;
+      }
+
+      try {
+        const assignment = await projectDomainService.createProjectTeamAssignment(
+          {
+            projetoId: id,
+            empresaId,
+            agenteEmpresarialId,
+            agenteRuntimeId,
+            papel,
+            responsavel,
+          },
+          actor.name,
+        );
+        res.status(201).json({ ok: true, assignment });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao atribuir membro à equipe.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/plans',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        empresaId,
+        projectAuditId,
+        title,
+        description,
+        strategicObjective,
+        expectedOutcome,
+        priority,
+      } = req.body as {
+        empresaId?: string;
+        projectAuditId?: string;
+        title?: string;
+        description?: string;
+        strategicObjective?: string;
+        expectedOutcome?: string;
+        priority?: string;
+      };
+
+      if (!title) {
+        res.status(400).json({ error: 'Título do plano é obrigatório.' });
+        return;
+      }
+
+      try {
+        const plan = await projectDomainService.createProjectExecutionPlan(
+          {
+            projetoId: id,
+            empresaId,
+            projectAuditId,
+            title,
+            description,
+            strategicObjective,
+            expectedOutcome,
+            priority: priority as any,
+          },
+          actor.name,
+        );
+        res.status(201).json({ ok: true, plan });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar plano de execução.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.get(
+    '/api/enterprise/projects/:id/full',
+    requirePermission('read'),
+    async (req: Request, res: Response) => {
+      const { id } = req.params;
+      try {
+        const full = await projectDomainService.getProjectFull(id);
+        if (!full) {
+          res.status(404).json({ error: 'Projeto não encontrado.' });
+          return;
+        }
+        res.json({ ok: true, ...full });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao carregar projeto completo.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  // ============================================================================
+  // Rotas de componentes de projeto (migracao 014)
+  // ============================================================================
+
+  app.get(
+    '/api/enterprise/projects/:id/components',
+    requirePermission('read'),
+    async (req: Request, res: Response) => {
+      const { id } = req.params;
+      try {
+        const components = await projectDomainService.listProjectComponents(id);
+        res.json({ ok: true, components });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao listar componentes.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/components',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        nome, tipo, descricao, responsabilidade, tecnologias, frameworks,
+        caminhoCodigo, repositorioId, enderecoPublico, estadoOperacional,
+        ultimaAnaliseEm, analisadoPor, evidencia, empresaId,
+      } = req.body as any;
+      if (!nome || !tipo) {
+        res.status(400).json({ error: 'Nome e tipo do componente são obrigatórios.' });
+        return;
+      }
+      try {
+        const component = await projectDomainService.createProjectComponent({
+          projetoId: id, empresaId, nome, tipo, descricao, responsabilidade,
+          tecnologias, frameworks, caminhoCodigo, repositorioId, enderecoPublico,
+          estadoOperacional, ultimaAnaliseEm, analisadoPor, evidencia,
+        }, actor.name);
+        res.status(201).json({ ok: true, component });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar componente.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  // ============================================================================
+  // Rotas de bancos de dados de projeto (migracao 014)
+  // ============================================================================
+
+  app.get(
+    '/api/enterprise/projects/:id/databases',
+    requirePermission('read'),
+    async (req: Request, res: Response) => {
+      const { id } = req.params;
+      try {
+        const databases = await projectDomainService.listProjectDatabases(id);
+        res.json({ ok: true, databases });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao listar bancos de dados.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/databases',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        nome, tipo, provedor, url, ambiente, schemaNome, tabelas, migrations,
+        rlsHabilitada, acessoRestrito, contemDadosSensiveis, dadosSinteticosApenas,
+        ultimaAnaliseEm, analisadoPor, evidencia, empresaId,
+      } = req.body as any;
+      if (!nome || !tipo) {
+        res.status(400).json({ error: 'Nome e tipo do banco são obrigatórios.' });
+        return;
+      }
+      try {
+        const database = await projectDomainService.createProjectDatabase({
+          projetoId: id, empresaId, nome, tipo, provedor, url, ambiente, schemaNome,
+          tabelas, migrations, rlsHabilitada, acessoRestrito, contemDadosSensiveis,
+          dadosSinteticosApenas, ultimaAnaliseEm, analisadoPor, evidencia,
+        }, actor.name);
+        res.status(201).json({ ok: true, database });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar banco de dados.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  // ============================================================================
+  // Rotas de infraestrutura de projeto (migracao 014)
+  // ============================================================================
+
+  app.get(
+    '/api/enterprise/projects/:id/infrastructure',
+    requirePermission('read'),
+    async (req: Request, res: Response) => {
+      const { id } = req.params;
+      try {
+        const infrastructure = await projectDomainService.listProjectInfrastructure(id);
+        res.json({ ok: true, infrastructure });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao listar infraestrutura.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/infrastructure',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        nome, tipo, provedor, ambiente, urlPublica, configuracaoArquivo,
+        variaveisAmbiente, secretsConfigurados, ciCd, ultimoDeploy, versaoAtual,
+        estadoOperacional, analisadoPor, evidencia, empresaId,
+      } = req.body as any;
+      if (!nome || !tipo) {
+        res.status(400).json({ error: 'Nome e tipo da infraestrutura são obrigatórios.' });
+        return;
+      }
+      try {
+        const infrastructure = await projectDomainService.createProjectInfrastructure({
+          projetoId: id, empresaId, nome, tipo, provedor, ambiente, urlPublica,
+          configuracaoArquivo, variaveisAmbiente, secretsConfigurados, ciCd,
+          ultimoDeploy, versaoAtual, estadoOperacional, analisadoPor, evidencia,
+        }, actor.name);
+        res.status(201).json({ ok: true, infrastructure });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar infraestrutura.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  // ============================================================================
+  // Rotas de integrações de projeto (migracao 014)
+  // ============================================================================
+
+  app.get(
+    '/api/enterprise/projects/:id/integrations',
+    requirePermission('read'),
+    async (req: Request, res: Response) => {
+      const { id } = req.params;
+      try {
+        const integrations = await projectDomainService.listProjectIntegrations(id);
+        res.json({ ok: true, integrations });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao listar integrações.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/integrations',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const {
+        nome, tipo, provedor, descricao, endpointUrl, autenticacao,
+        credencialExpostaCliente, dadosSensiveis, webhookConfigurado, webhookAssinado,
+        estadoOperacional, ultimaAnaliseEm, analisadoPor, evidencia, empresaId,
+      } = req.body as any;
+      if (!nome || !tipo) {
+        res.status(400).json({ error: 'Nome e tipo da integração são obrigatórios.' });
+        return;
+      }
+      try {
+        const integration = await projectDomainService.createProjectIntegration({
+          projetoId: id, empresaId, nome, tipo, provedor, descricao, endpointUrl,
+          autenticacao, credencialExpostaCliente, dadosSensiveis, webhookConfigurado,
+          webhookAssinado, estadoOperacional, ultimaAnaliseEm, analisadoPor, evidencia,
+        }, actor.name);
+        res.status(201).json({ ok: true, integration });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao criar integração.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  // ============================================================================
+  // Rotas de importação GitHub
+  // ============================================================================
+
+  app.get(
+    '/api/enterprise/projects/github/repos',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const token = req.headers['x-github-token'] as string | undefined;
+      if (!token) {
+        res.status(401).json({ error: 'Token do GitHub não fornecido.' });
+        return;
+      }
+      try {
+        const repos = await listGitHubRepositories(token);
+        res.json({ ok: true, repos });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao listar repositórios GitHub.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.get(
+    '/api/enterprise/projects/github/repos/search',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const token = req.headers['x-github-token'] as string | undefined;
+      if (!token) {
+        res.status(401).json({ error: 'Token do GitHub não fornecido.' });
+        return;
+      }
+      const { q } = req.query as { q?: string };
+      if (!q) {
+        res.status(400).json({ error: 'Query de busca é obrigatória.' });
+        return;
+      }
+      try {
+        const result = await searchGitHubRepositories(token, q);
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao buscar repositórios GitHub.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/enterprise/projects/:id/github/import',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const token = req.headers['x-github-token'] as string | undefined;
+      if (!token) {
+        res.status(401).json({ error: 'Token do GitHub não fornecido.' });
+        return;
+      }
+      const {
+        owner,
+        repo,
+        branch,
+        empresaId,
+      } = req.body as {
+        owner?: string;
+        repo?: string;
+        branch?: string;
+        empresaId?: string;
+      };
+
+      if (!owner || !repo) {
+        res.status(400).json({ error: 'Proprietário e repositório são obrigatórios.' });
+        return;
+      }
+
+      try {
+        // 1. Importa dados do GitHub
+        const result = await importGitHubRepository(token, owner, repo, branch);
+
+        // 2. Vincula o projeto à fonte
+        const source = await projectDomainService.createProjectSource(
+          {
+            ...result.source,
+            projetoId: id,
+            empresaId,
+          },
+          actor.name,
+        );
+
+        // 3. Registra a importação
+        const importacao = await projectDomainService.createProjectImport(
+          {
+            projetoId: id,
+            projectSourceId: source.id,
+            empresaId,
+            importType: 'github',
+            commitSha: result.commitSha,
+            branch: result.source.branch,
+          },
+          actor.name,
+        );
+
+        // 4. Completa a importação com sucesso
+        await projectDomainService.completeProjectImport(
+          importacao.id,
+          id,
+          {
+            status: 'concluido',
+            commitSha: result.commitSha,
+            branch: result.source.branch,
+            filesScanned: result.structure.totalFiles,
+            filesRelevant: result.structure.relevantFiles.length,
+            durationMs: 0,
+          },
+          actor.name,
+        );
+
+        // 5. Atualiza o projeto com tecnologias detectadas
+        await projectDomainService.updateProject(id, {
+          detectedTechnologies: result.detectedFrameworks,
+          auditState: 'importado',
+        } as any);
+
+        // 6. Cria auditoria automática
+        const auditoria = await projectDomainService.createProjectAudit(
+          {
+            projetoId: id,
+            projectImportId: importacao.id,
+            empresaId,
+          },
+          actor.name,
+        );
+
+        // 7. Atualiza estado do projeto para aguardando auditoria
+        await projectDomainService.updateProject(id, {
+          auditState: 'aguardando_auditoria',
+        } as any);
+
+        res.status(201).json({
+          ok: true,
+          source,
+          import: importacao,
+          languages: result.languages,
+          structure: result.structure,
+          documentation: result.documentation,
+          detectedFrameworks: result.detectedFrameworks,
+          audit: auditoria,
+        });
+      } catch (err) {
+        // Registra falha na importação
+        try {
+          const importacao = await projectDomainService.createProjectImport(
+            {
+              projetoId: id,
+              empresaId,
+              importType: 'github',
+            },
+            actor.name,
+          );
+          await projectDomainService.completeProjectImport(
+            importacao.id,
+            id,
+            {
+              status: 'falhou',
+              errorMessage: err instanceof Error ? err.message : String(err),
+            },
+            actor.name,
+          );
+          await projectDomainService.updateProject(id, {
+            importStatus: 'falhou',
+            auditState: 'nao_iniciado',
+          } as any);
+        } catch {
+          // Ignorar erros de registro de falha
+        }
+
+        res.status(500).json({
+          error: 'Falha ao importar repositório GitHub.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
+
+  // ============================================================================
+  // Execucao de pre-auditoria (iniciada pelo Hermes via agentes da Agency)
+  // ============================================================================
+
+  app.post(
+    '/api/enterprise/projects/:id/audit/execute',
+    requirePermission('enterprise:projects:write'),
+    async (req: Request, res: Response) => {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { id } = req.params;
+      const { empresaId, coordinatorAgentId } = req.body as {
+        empresaId?: string;
+        coordinatorAgentId?: string;
+      };
+
+      try {
+        // 1. Carrega dados completos do projeto
+        const full = await projectDomainService.getProjectFull(id);
+        if (!full) {
+          res.status(404).json({ error: 'Projeto não encontrado.' });
+          return;
+        }
+
+        // 2. Cria registro de auditoria
+        const auditoria = await projectDomainService.createProjectAudit(
+          {
+            projetoId: id,
+            empresaId,
+            coordinatorAgentId,
+          },
+          actor.name,
+        );
+
+        // 3. Atualiza estado do projeto
+        await projectDomainService.updateProject(id, {
+          auditState: 'em_auditoria',
+        } as any);
+
+        res.status(201).json({
+          ok: true,
+          audit: auditoria,
+          project: full.project,
+          sources: full.sources,
+          imports: full.imports,
+          message: 'Pre-auditoria iniciada. O Hermes deve delegar para os agentes da Agency e salvar as descobertas via POST /api/enterprise/projects/:id/findings.',
+        });
+      } catch (err) {
+        res.status(500).json({
+          error: 'Falha ao iniciar pre-auditoria.',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+  );
 
   app.post('/api/enterprise/clients', requirePermission('enterprise:crm:write'), async (req: Request, res: Response) => {
     const { actor } = await resolveWorkspaceActor(req);

@@ -83,6 +83,108 @@ export interface ProjectRecord {
   strategicMilestones?: string[];
   linkedDocuments?: string[];
   decisionHistory?: string[];
+  // Metadados de domínio técnico (migracao 012 — fontes, importação, auditoria)
+  projectType?: 'software' | 'operacional' | 'estrategico' | 'concepcao' | 'outro';
+  auditState?: 'nao_iniciado' | 'importando' | 'importado' | 'aguardando_auditoria' | 'em_auditoria' | 'consolidando' | 'aguardando_avaliacao_executiva' | 'em_planejamento' | 'aprovado_execucao' | 'em_execucao' | 'concluido' | 'bloqueado';
+  importStatus?: 'pendente' | 'em_andamento' | 'concluido' | 'falhou';
+  lastImportedAt?: string;
+  executiveSummary?: string;
+  maturityScore?: number;
+  detectedTechnologies?: string[];
+  documentationFound?: string[];
+}
+
+/**
+ * Componente independente de um projeto (frontend, backend, API, extensão, worker, scraper, etc.).
+ * Um projeto pode ter vários componentes, cada um com sua própria stack e estado operacional.
+ */
+export interface ProjectComponent {
+  id: string;
+  projetoId: string;
+  empresaId?: string;
+  nome: string;
+  tipo: 'frontend' | 'backend' | 'api' | 'extension' | 'worker' | 'scraper' | 'database' | 'mobile' | 'desktop' | 'outro';
+  descricao?: string;
+  responsabilidade?: string;
+  tecnologias: string[];
+  frameworks: string[];
+  caminhoCodigo?: string;
+  repositorioId?: string | null;
+  enderecoPublico?: string | null;
+  estadoOperacional: 'desconhecido' | 'nao_verificado' | 'implementado' | 'testado' | 'operacional' | 'depreciado';
+  ultimaAnaliseEm?: string | null;
+  analisadoPor?: string | null;
+  evidencia: string[];
+}
+
+/**
+ * Banco de dados ou fonte de persistência própria do projeto (separada do banco da TokenizAi).
+ */
+export interface ProjectDatabase {
+  id: string;
+  projetoId: string;
+  empresaId?: string;
+  nome: string;
+  tipo: 'supabase' | 'postgresql' | 'mysql' | 'mongodb' | 'd1' | 'kv' | 'durable_objects' | 'outro' | 'nao_informado';
+  provedor?: string | null;
+  url?: string | null;
+  ambiente: 'desenvolvimento' | 'homologacao' | 'producao' | 'nao_informado';
+  schemaNome?: string | null;
+  tabelas: any[];
+  migrations: any[];
+  rlsHabilitada: boolean;
+  acessoRestrito: boolean;
+  contemDadosSensiveis: boolean;
+  dadosSinteticosApenas: boolean;
+  ultimaAnaliseEm?: string | null;
+  analisadoPor?: string | null;
+  evidencia: string[];
+}
+
+/**
+ * Infraestrutura e deploy do projeto (Vercel, Cloudflare Workers, AWS, etc.).
+ */
+export interface ProjectInfrastructure {
+  id: string;
+  projetoId: string;
+  empresaId?: string;
+  nome: string;
+  tipo: 'vercel' | 'cloudflare_workers' | 'aws' | 'azure' | 'gcp' | 'docker' | 'kubernetes' | 'local' | 'outro' | 'nao_informado';
+  provedor?: string | null;
+  ambiente: 'desenvolvimento' | 'homologacao' | 'producao' | 'nao_informado';
+  urlPublica?: string | null;
+  configuracaoArquivo?: string | null;
+  variaveisAmbiente: string[];
+  secretsConfigurados: string[];
+  ciCd: string[];
+  ultimoDeploy?: string | null;
+  versaoAtual?: string | null;
+  estadoOperacional: 'desconhecido' | 'nao_verificado' | 'implementado' | 'testado' | 'operacional' | 'indisponível';
+  analisadoPor?: string | null;
+  evidencia: string[];
+}
+
+/**
+ * Integração com API, provedor ou serviço externo usado pelo projeto.
+ */
+export interface ProjectIntegration {
+  id: string;
+  projetoId: string;
+  empresaId?: string;
+  nome: string;
+  tipo: 'pagamento' | 'autenticacao' | 'scraping' | 'armazenamento' | 'notificacao' | 'analise' | 'outro' | 'nao_informado';
+  provedor?: string | null;
+  descricao?: string | null;
+  endpointUrl?: string | null;
+  autenticacao: 'chave_api' | 'jwt' | 'oauth' | 'nenhuma' | 'nao_informado';
+  credencialExpostaCliente: boolean;
+  dadosSensiveis: boolean;
+  webhookConfigurado: boolean;
+  webhookAssinado: boolean;
+  estadoOperacional: 'desconhecido' | 'nao_verificado' | 'implementado' | 'testado' | 'operacional' | 'falha';
+  ultimaAnaliseEm?: string | null;
+  analisadoPor?: string | null;
+  evidencia: string[];
 }
 
 export type ClientStatus = 'Ativo' | 'Em Implantação' | 'Em Risco' | 'Inativo';
