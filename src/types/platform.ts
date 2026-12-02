@@ -60,6 +60,7 @@ export interface ProjectRecord {
   name: string;
   clientId: string;
   clientName: string;
+  organizationId?: string;
   stage: ProjectStage;
   ownerName: string;
   ownerAvatar?: string;
@@ -829,6 +830,131 @@ export interface HermesAttachmentDto {
   contentType?: string;
   sizeBytes?: number;
   url?: string | null;
+}
+
+/* -------------------------------------------------------------
+ * Tipos de Comunicação — DeskcommCRM (subsistema de canais)
+ * Vinculados a projetos via conversations.metadata.tokenizai_projeto_id
+ * ------------------------------------------------------------- */
+
+export type CommunicationChannel = 'whatsapp' | 'meta_cloud' | 'zernio' | 'telegram' | 'webchat' | 'email';
+
+export type MessageDirection = 'inbound' | 'outbound';
+
+export type MessageType =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'document'
+  | 'sticker'
+  | 'location'
+  | 'contact'
+  | 'reaction'
+  | 'system';
+
+export type MessageStatus = 'queued' | 'received' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+
+export type ConversationStatus = 'open' | 'pending' | 'resolved' | 'claimed' | 'ai_handling' | 'closed' | 'archived';
+
+export type ChannelSessionStatus = 'STARTING' | 'SCAN_QR_CODE' | 'WORKING' | 'STOPPED' | 'FAILED';
+
+export interface CommunicationContact {
+  id: string;
+  organizationId: string;
+  name?: string | null;
+  displayName?: string | null;
+  email?: string | null;
+  phoneNumber?: string | null;
+  waIdentity?: string | null; // 'phone:+E164' | 'lid:<digits>'
+  waLid?: string | null;
+  isBlocked: boolean;
+  isAnonymized: boolean;
+  tags: string[];
+  source: string;
+  lastActivityAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunicationConversation {
+  id: string;
+  organizationId: string;
+  contactId: string;
+  channelSessionId: string;
+  channel: CommunicationChannel;
+  status: ConversationStatus;
+  statusChangedAt: string;
+  assignedToUserId?: string | null;
+  lastInboundAt?: string | null;
+  lastOutboundAt?: string | null;
+  lastMessageAt?: string | null;
+  lastMessagePreview?: string | null;
+  unreadCountForAssignee: number;
+  isGroup: boolean;
+  groupChatId?: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  /** Id do projeto TokenizAi vinculado (via metadata.tokenizai_projeto_id) */
+  tokenizaiProjectId?: string | null;
+  /** Resumo do contato para exibição */
+  contactName?: string | null;
+  contactPhone?: string | null;
+}
+
+export interface CommunicationMessage {
+  id: string;
+  organizationId: string;
+  conversationId: string;
+  channelSessionId: string;
+  contactId: string;
+  externalId?: string | null;
+  type: MessageType;
+  direction: MessageDirection;
+  status: MessageStatus;
+  ack?: number | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  body?: string | null;
+  mediaUrl?: string | null;
+  mediaMime?: string | null;
+  mediaStoragePath?: string | null;
+  sentVia: 'crm' | 'external_device' | 'automation' | 'ai' | 'user' | 'system';
+  sentByUserId?: string | null;
+  sentAt: string;
+  deliveredAt?: string | null;
+  readAt?: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunicationChannelSession {
+  id: string;
+  organizationId: string;
+  provider: CommunicationChannel;
+  sessionName?: string | null; // baileys_session_name ou waha_session_name
+  engine?: string | null;
+  status: ChannelSessionStatus;
+  statusReason?: string | null;
+  phoneNumber?: string | null;
+  displayName?: string | null;
+  lastHealthCheckAt?: string | null;
+  lastStatusChangeAt: string;
+  dailyMessageLimit: number;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt?: string | null;
+}
+
+export interface CommunicationStats {
+  totalConversations: number;
+  openConversations: number;
+  unreadMessages: number;
+  messagesToday: number;
+  activeSessions: number;
 }
 
 

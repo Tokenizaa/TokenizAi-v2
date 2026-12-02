@@ -1,13 +1,5 @@
 import dotenv from 'dotenv';
-dotenv.config();
-
-// Tratamento robusto de erros para evitar crash em EPIPE/uncaught exceptions
-process.stdout.write = ((orig) => (...args: any[]) => {
-  try { return orig.apply(process.stdout, args) } catch { return false }
-})(process.stdout.write);
-process.stderr.write = ((orig) => (...args: any[]) => {
-  try { return orig.apply(process.stderr, args) } catch { return false }
-})(process.stderr.write);
+dotenv.config({ override: true });
 
 process.on('uncaughtException', (err: Error) => {
   console.error('[UNCAUGHT EXCEPTION]', err.message);
@@ -23,6 +15,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 import { createClient } from '@supabase/supabase-js';
+import helmet from 'helmet';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
 import { INITIAL_ENTERPRISE_DATA } from './src/data/enterpriseSeed.ts';
 import type {
   AdminUserRecord,
@@ -368,6 +363,27 @@ export function buildApp(): express.Application {
   app.use(express.json({ limit: '6mb' }));
 
   // ============================================================================
+  // Middlewares de seguranca (CORS, helmet, rate-limit)
+  // ============================================================================
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: process.env.APP_URL || '*',
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Confirm-Destructive', 'X-GitHub-Token'],
+      credentials: true,
+    }),
+  );
+  const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutos
+    max: 300, // 300 requisicoes por janela por IP
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Muitas requisicoes. Tente novamente mais tarde.', code: 'RATE_LIMITED' },
+  });
+  app.use('/api/', apiLimiter);
+
+  // ============================================================================
   // Health & Integration Diagnostics (never exposes secrets to browser)
   // ============================================================================
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -584,6 +600,10 @@ export function buildApp(): express.Application {
     }
 
     const client = enterpriseState.clients.find((c) => c.id === clientId) || enterpriseState.clients[0];
+    if (!client) {
+      res.status(400).json({ error: 'Nenhum cliente cadastrado para vincular ao projeto.' });
+      return;
+    }
     const nextNum = 220 + enterpriseState.projects.length;
     const newProject: ProjectRecord = {
       id: `proj-${Date.now()}`,
@@ -1237,7 +1257,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Componente não encontrado.' });
           return;
         }
-        appendAudit(actor, `Atualizou componente ${componentId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Atualizou componente ${componentId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true, component: updated });
       } catch (err) {
         res.status(500).json({
@@ -1260,7 +1280,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Componente não encontrado.' });
           return;
         }
-        appendAudit(actor, `Excluiu componente ${componentId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Excluiu componente ${componentId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true });
       } catch (err) {
         res.status(500).json({
@@ -1336,7 +1356,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Banco de dados não encontrado.' });
           return;
         }
-        appendAudit(actor, `Atualizou banco de dados ${databaseId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Atualizou banco de dados ${databaseId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true, database: updated });
       } catch (err) {
         res.status(500).json({
@@ -1359,7 +1379,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Banco de dados não encontrado.' });
           return;
         }
-        appendAudit(actor, `Excluiu banco de dados ${databaseId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Excluiu banco de dados ${databaseId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true });
       } catch (err) {
         res.status(500).json({
@@ -1435,7 +1455,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Infraestrutura não encontrada.' });
           return;
         }
-        appendAudit(actor, `Atualizou infraestrutura ${infrastructureId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Atualizou infraestrutura ${infrastructureId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true, infrastructure: updated });
       } catch (err) {
         res.status(500).json({
@@ -1458,7 +1478,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Infraestrutura não encontrada.' });
           return;
         }
-        appendAudit(actor, `Excluiu infraestrutura ${infrastructureId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Excluiu infraestrutura ${infrastructureId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true });
       } catch (err) {
         res.status(500).json({
@@ -1534,7 +1554,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Integração não encontrada.' });
           return;
         }
-        appendAudit(actor, `Atualizou integração ${integrationId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Atualizou integração ${integrationId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true, integration: updated });
       } catch (err) {
         res.status(500).json({
@@ -1557,7 +1577,7 @@ export function buildApp(): express.Application {
           res.status(404).json({ error: 'Integração não encontrada.' });
           return;
         }
-        appendAudit(actor, `Excluiu integração ${integrationId} do projeto ${id}`, id, 'Plataforma');
+        appendAudit(actor.name, `Excluiu integração ${integrationId} do projeto ${id}`, id, 'Plataforma');
         res.json({ ok: true });
       } catch (err) {
         res.status(500).json({
@@ -2680,6 +2700,7 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
+
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distDir)) {

@@ -12,6 +12,8 @@ import type {
 } from '../../src/types/platform.ts';
 import fs from 'node:fs';
 import path from 'node:path';
+import dotenv from 'dotenv';
+dotenv.config({ override: true });
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
@@ -96,8 +98,102 @@ async function supabaseFetchSingle(
 
 let supabaseAdmin: any = null;
 
+/**
+ * Query builder fluente que replica o encadeamento do cliente Supabase JS
+ * (.from().select().order().eq().insert().update().delete().single())
+ * delegando para as funcoes REST supabaseFetch / supabaseFetchSingle ja existentes.
+ * Isso corrige o defeito em que getSupabaseAdmin() retornava um objeto sem metodo .from(),
+ * causando TypeError em tempo de execucao quando Supabase estava configurado.
+ */
+class SupabaseQueryBuilder {
+  private table: string;
+  private method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET';
+  private params: string[] = [];
+  private body?: any;
+  private single = false;
+
+  constructor(table: string) {
+    this.table = table;
+  }
+
+  private addParam(key: string, value: string): void {
+    this.params.push(`${key}=${encodeURIComponent(value)}`);
+  }
+
+  select(cols = '*'): this {
+    this.method = 'GET';
+    this.addParam('select', cols);
+    return this;
+  }
+
+  order(col: string, opts?: { ascending?: boolean }): this {
+    const dir = opts?.ascending !== false ? 'asc' : 'desc';
+    this.addParam('order', `${col}.${dir}`);
+    return this;
+  }
+
+  eq(col: string, value: string | number): this {
+    this.addParam(`${col}`, `eq.${value}`);
+    return this;
+  }
+
+  insert(body: any): this {
+    this.method = 'POST';
+    this.body = body;
+    return this;
+  }
+
+  update(patch: any): this {
+    this.method = 'PATCH';
+    this.body = patch;
+    return this;
+  }
+
+  delete(): this {
+    this.method = 'DELETE';
+    return this;
+  }
+
+  single(): this {
+    this.single = true;
+    return this;
+  }
+
+  then(resolve: (value: any) => void): void {
+    const query = this.params.length > 0 ? `?${this.params.join('&')}` : '';
+    const urlPath = this.single && this.method === 'GET' ? `${this.table}${query}&single=true` : `${this.table}${query}`;
+
+    if (this.method === 'GET') {
+      supabaseFetch('GET', urlPath)
+        .then((data: any) => resolve({ data, error: null }))
+        .catch((err: any) => resolve({ data: null, error: err }));
+    } else if (this.method === 'POST') {
+      supabaseFetchSingle('POST', urlPath, this.body)
+        .then((data: any) => resolve({ data, error: null }))
+        .catch((err: any) => resolve({ data: null, error: err }));
+    } else if (this.method === 'PATCH') {
+      supabaseFetchSingle('PATCH', urlPath, this.body)
+        .then((data: any) => resolve({ data, error: null }))
+        .catch((err: any) => resolve({ data: null, error: err }));
+    } else if (this.method === 'DELETE') {
+      supabaseFetch('DELETE', urlPath)
+        .then(() => resolve({ data: null, error: null }))
+        .catch((err: any) => resolve({ data: null, error: err }));
+    }
+  }
+
+  catch(reject: (err: any) => void): void {
+    // Para compatibilidade com encadeamento .catch() em algumas chamadas
+    this.then(() => {}).then(undefined, reject);
+  }
+}
+
 function getSupabaseAdmin(): any {
-  return { supabaseFetch, supabaseFetchSingle };
+  return {
+    supabaseFetch,
+    supabaseFetchSingle,
+    from: (table: string) => new SupabaseQueryBuilder(table),
+  };
 }
 
 /**

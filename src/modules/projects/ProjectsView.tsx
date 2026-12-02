@@ -8,6 +8,7 @@ import {
   UserAvatar,
 } from '../../components/ui/Primitives';
 import { formatBRL, formatDateBR, PlatformApi } from '../../services/api';
+import { ProjectCommunicationPanel } from '../../components/ProjectCommunicationPanel';
 import type {
   ClientRecord,
   HermesProjectDto,
@@ -45,6 +46,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [stageFilter, setStageFilter] = useState<'Todos' | ProjectStage>('Todos');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
+  const [projectTab, setProjectTab] = useState<'detalhes' | 'comunicacao'>('detalhes');
   const [internalCreateOpen, setInternalCreateOpen] = useState(false);
   const [noteInput, setNoteInput] = useState('');
   const [saving, setSaving] = useState(false);
@@ -554,7 +556,25 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               </button>
             </div>
 
-            {editMode ? (
+            <SegmentedTabs
+              active={projectTab}
+              onChange={setProjectTab}
+              tabs={[
+                { id: 'detalhes', label: 'Detalhes' },
+                {
+                  id: 'comunicacao',
+                  label: 'Comunicacao',
+                },
+              ]}
+            />
+
+            {projectTab === 'comunicacao' ? (
+              <ProjectCommunicationPanel
+                projectId={selectedProject.id}
+                projectName={selectedProject.name}
+                organizationId={selectedProject.organizationId || ''}
+              />
+            ) : editMode ? (
               <form onSubmit={handleSaveEdit} className="space-y-4 p-4 rounded-xl bg-surface-subtle/50 border border-line-strong">
                 <div>
                   <label className="block text-xs font-medium text-ink-muted mb-1">Nome do projeto</label>

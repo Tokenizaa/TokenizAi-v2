@@ -25,7 +25,7 @@ import {
   parseSkillsList,
 } from './domainParsers.ts';
 import { appendAudit, createRun, listRuns, updateRun, createActivity, listActivities, createAgenteEmpresarial, createDepartamento, createEquipe, createEmpresa, createOrcamento, createConector, createAgenteRuntime, createAgenteLifecycleEvent, createTask, createExecution, listAgentesEmpresariais, listDepartamentos, listEquipes, listEmpresas, listOrcamentos, listConnectores, listAgentesRuntime, listAgenteLifecycleEvents, listTasks, listExecutions, heartbeatExecution, updateAgenteEmpresarial, updateDepartamento, updateEquipe, updateEmpresa, updateOrcamento, updateConector, updateAgenteRuntime, updateTask, updateExecution, deleteAgenteEmpresarial, deleteDepartamento, deleteEquipe, deleteEmpresa, deleteOrcamento, deleteConector, deleteAgenteRuntime, deleteTask, deleteExecution } from '../../persistence.ts';
-import type { RunRecord, Departamento, AgenteEmpresarial, Equipe } from '../../../src/types/platform.ts';
+import type { RunRecord, Departamento, AgenteEmpresarial, Equipe, ConectorTipo } from '../../../src/types/platform.ts';
 import {
   getOperationalOverview,
   checkQueueHealth,
@@ -270,6 +270,29 @@ export function createHermesRouter(
       });
       appendAuditFn(actor.name, `Criou run de execução ${run.id}`, run.id, 'Hermes Adapter');
       res.status(201).json({ ok: true, run });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/api/hermes/runs/:runId/cancel', requirePermission('hermes:ops:write'), async (req: Request, res: Response) => {
+    try {
+      const { actor } = await resolveWorkspaceActor(req);
+      const runId = validateResourceId(req.params.runId, 'execucao');
+      const run = updateRun(runId, { status: 'cancelled', finishedAt: new Date().toISOString() });
+      if (!run) {
+        res.status(404).json({ error: 'Execucao nao encontrada.' });
+        return;
+      }
+      appendAuditFn(actor.name, `Cancelou execucao ${runId}`, runId, 'Hermes Adapter');
+      createActivity({
+        actorName: actor.name,
+        action: 'run.cancel',
+        targetType: 'run',
+        targetId: runId,
+        timestamp: new Date().toISOString(),
+      });
+      res.json({ ok: true, run });
     } catch (err) {
       sendError(res, err);
     }
@@ -526,6 +549,49 @@ export function createHermesRouter(
   });
 
   // ============================================================================
+  // AgentDetailPage - abas granulares (LIM-002)
+  // ============================================================================
+  router.get('/api/hermes/agents/:agentId/tasks', requirePermission('read'), async (req: Request, res: Response) => {
+    try {
+      const agentId = validateResourceId(req.params.agentId, 'agente');
+      const { actor } = await resolveWorkspaceActor(req);
+      const tasks = listTasks().filter((t) => t.assignee_agent_id === agentId);
+      appendAuditFn(actor.name, 'Consultou tarefas do agente Hermes', agentId, 'Hermes Adapter');
+      res.json({ ok: true, tasks, total: tasks.length, agentId });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/api/hermes/agents/:agentId/runs', requirePermission('read'), async (req: Request, res: Response) => {
+    try {
+      const agentId = validateResourceId(req.params.agentId, 'agente');
+      const { actor } = await resolveWorkspaceActor(req);
+      const runs = listRuns().filter((r) => r.agentId === agentId);
+      appendAuditFn(actor.name, 'Consultou execucoes do agente Hermes', agentId, 'Hermes Adapter');
+      res.json({ ok: true, runs, total: runs.length, agentId });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/api/hermes/agents/:agentId/permissions', requirePermission('read'), async (req: Request, res: Response) => {
+    try {
+      const agentId = validateResourceId(req.params.agentId, 'agente');
+      const { actor } = await resolveWorkspaceActor(req);
+      const permissions = [
+        { key: 'read', label: 'Ler dados do agente', requiredPermission: 'read', available: true },
+        { key: 'hermes:ops:write', label: 'Executar operacoes Hermes', requiredPermission: 'hermes:ops:write', available: true },
+        { key: 'admin:integration', label: 'Administrar integracoes', requiredPermission: 'admin:integration', available: false },
+      ];
+      appendAuditFn(actor.name, 'Consultou permissoes do agente Hermes', agentId, 'Hermes Adapter');
+      res.json({ ok: true, agentId, permissions });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // ============================================================================
   // Activity (audit) - agent actions list
   // ============================================================================
   router.get('/api/hermes/activity/agent-actions', requirePermission('read'), async (_req: Request, res: Response) => {
@@ -709,6 +775,55 @@ export function createHermesRouter(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       res.status(502).json({ ok: false, error: msg, kind: 'communication_error' });
+    }
+  });
+
+  // ============================================================================
+  // Conectores / Integrações Hermes (LIM-001)
+  // ============================================================================
+  router.get('/api/hermes/connectors', requirePermission('read'), async (_req: Request, res: Response) => {
+    try {
+      const { empresa_id } = _req.query as { empresa_id?: string };
+      const conectores = listConnectores(empresa_id ?? null);
+      res.json({ ok: true, conectores, total: conectores.length });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/api/hermes/connectors', requirePermission('hermes:ops:write'), async (req: Request, res: Response) => {
+    try {
+      const { actor } = await resolveWorkspaceActor(req);
+      const { nome, descricao, tipo, configuracao, credenciais_armazenadas, ativo, empresa_id } = req.body as {
+        nome?: string;
+        descricao?: string;
+        tipo?: ConectorTipo;
+        configuracao?: Record<string, unknown>;
+        credenciais_armazenadas?: boolean;
+        ativo?: boolean;
+        empresa_id?: string | null;
+      };
+      if (!nome || !nome.trim()) {
+        res.status(400).json({ error: 'Nome do conector é obrigatório.' });
+        return;
+      }
+      if (!tipo) {
+        res.status(400).json({ error: 'Tipo do conector é obrigatório.' });
+        return;
+      }
+      const conector = createConector({
+        nome: nome.trim(),
+        descricao: descricao?.trim() || null,
+        tipo,
+        configuracao: configuracao || {},
+        credenciais_armazenadas: credenciais_armazenadas === true,
+        ativo: ativo !== false,
+        empresa_id: empresa_id || null,
+      });
+      appendAuditFn(actor.name, `Criou conector ${nome.trim()} (${tipo})`, conector.id, 'Plataforma');
+      res.status(201).json({ ok: true, conector });
+    } catch (err) {
+      sendError(res, err);
     }
   });
 

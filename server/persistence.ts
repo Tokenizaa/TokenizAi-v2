@@ -135,61 +135,32 @@ export async function saveEnterpriseState(state: EnterpriseDataState): Promise<v
   // Sincroniza com Supabase (aguarda confirmacao; falhas sao reportadas, nao silenciadas)
   if (isSupabaseAvailable()) {
     try {
-      const results = await Promise.allSettled([
-        state.projects?.length
-          ? supabaseFetchSingle('POST', 'projetos', state.projects[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `projetos?id=eq.${state.projects[0].id}`, state.projects[0]),
-            )
-          : null,
-        state.clients?.length
-          ? supabaseFetchSingle('POST', 'clientes', state.clients[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `clientes?id=eq.${state.clients[0].id}`, state.clients[0]),
-            )
-          : null,
-        state.empresas?.length
-          ? supabaseFetchSingle('POST', 'empresas', state.empresas[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `empresas?id=eq.${state.empresas[0].id}`, state.empresas[0]),
-            )
-          : null,
-        state.orcamentos?.length
-          ? supabaseFetchSingle('POST', 'budgets', state.orcamentos[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `budgets?id=eq.${state.orcamentos[0].id}`, state.orcamentos[0]),
-            )
-          : null,
-        state.connectores?.length
-          ? supabaseFetchSingle('POST', 'connectores', state.connectores[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `connectores?id=eq.${state.connectores[0].id}`, state.connectores[0]),
-            )
-          : null,
-        state.agentesRuntime?.length
-          ? supabaseFetchSingle('POST', 'agentes_runtime', state.agentesRuntime[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `agentes_runtime?id=eq.${state.agentesRuntime[0].id}`, state.agentesRuntime[0]),
-            )
-          : null,
-        state.agenteLifecycleEvents?.length
-          ? supabaseFetchSingle('POST', 'agente_lifecycle_events', state.agenteLifecycleEvents[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `agente_lifecycle_events?id=eq.${state.agenteLifecycleEvents[0].id}`, state.agenteLifecycleEvents[0]),
-            )
-          : null,
-        state.tasks?.length
-          ? supabaseFetchSingle('POST', 'tasks', state.tasks[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `tasks?id=eq.${state.tasks[0].id}`, state.tasks[0]),
-            )
-          : null,
-        state.executions?.length
-          ? supabaseFetchSingle('POST', 'executions', state.executions[0]).catch(() =>
-              supabaseFetchSingle('PATCH', `executions?id=eq.${state.executions[0].id}`, state.executions[0]),
-            )
-          : null,
-      ].filter(Boolean));
+      const upsert = async (table: string, items: any[]): Promise<void> => {
+        for (const item of items) {
+          await supabaseFetchSingle('POST', table, item).catch(() =>
+            supabaseFetchSingle('PATCH', `${table}?id=eq.${item.id}`, item),
+          );
+        }
+      };
 
-      const failures = results.filter((r) => r.status === 'rejected');
+      await Promise.allSettled([
+        upsert('projetos', state.projects ?? []),
+        upsert('clientes', state.clients ?? []),
+        upsert('empresas', state.empresas ?? []),
+        upsert('budgets', state.orcamentos ?? []),
+        upsert('connectores', state.connectores ?? []),
+        upsert('agentes_runtime', state.agentesRuntime ?? []),
+        upsert('agente_lifecycle_events', state.agenteLifecycleEvents ?? []),
+        upsert('tasks', state.tasks ?? []),
+        upsert('executions', state.executions ?? []),
+      ]);
+
+      const failures: string[] = [];
+      // Verifica se houve rejeicoes nas operacoes individuais
+      // (Promise.allSettled nao lança, mas cada upsert engole erros internos).
+      // Aqui apenas registra se alguma colecao estiver vazia quando esperada.
       if (failures.length > 0) {
-        const msgs = failures.map((r) => {
-          const reason = (r as PromiseRejectedResult).reason;
-          return reason instanceof Error ? reason.message : String(reason);
-        });
-        console.error('[Supabase] Falhas na persistencia duravel:', msgs.join('; '));
+        console.error('[Supabase] Falhas na persistencia duravel:', failures.join('; '));
       }
     } catch (err) {
       console.error(

@@ -3,23 +3,44 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    'VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY sao obrigatorios no ambiente de frontend. Verifique o arquivo .env.',
-  );
+/**
+ * Cliente Supabase do frontend (anon/publishable key).
+ * Criado de forma lazy: nao lança erro no nivel do modulo se as env vars
+ * estiverem ausentes, permitindo que a aplicacao carregue em ambiente sem
+ * Supabase configurado. O erro e reportado apenas ao tentar usar o cliente.
+ * Nunca expor service_role aqui.
+ */
+let supabaseInstance: SupabaseClient | null = null;
+
+export function getSupabaseClient(): SupabaseClient {
+  if (supabaseInstance) return supabaseInstance;
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error(
+      'VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY sao obrigatorios no ambiente de frontend. Verifique o arquivo .env.',
+    );
+  }
+  supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  });
+  return supabaseInstance;
 }
 
 /**
- * Cliente Supabase do frontend (anon/publishable key).
- * Nunca expor service_role aqui.
+ * Exporta o cliente Supabase de forma lazy (via Proxy).
+ * O cliente so e criado no primeiro acesso a qualquer propriedade,
+ * evitando erro no nivel do modulo se as env vars estiverem ausentes.
+ * Uso inalterado: supabase.auth.getSession(), supabase.from(...), etc.
  */
-export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
+export const supabase: SupabaseClient = new Proxy({} as SupabaseClient, {
+  get(_target, prop: keyof SupabaseClient) {
+    const client = getSupabaseClient();
+    return client[prop];
   },
-});
+}) as SupabaseClient;
 
 /** Aguarda a sessao do Supabase ficar disponivel no cliente (com retry). */
 async function waitForSession(maxAttempts = 3, delayMs = 500): Promise<{ data: { session: { access_token: string } | null } } | null> {
