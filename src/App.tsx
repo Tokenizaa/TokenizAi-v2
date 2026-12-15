@@ -21,6 +21,7 @@ import { ProjectsView } from './modules/projects/ProjectsView';
 import { ReportsView } from './modules/reports/ReportsView';
 import { SubscriptionsView } from './modules/subscriptions/SubscriptionsView';
 import { AuthPage } from './pages/AuthPage';
+import PublicHome from './pages/PublicHome';
 import MonitoringView from './modules/admin/MonitoringView';
 import { supabase, mapSupabaseUser } from './lib/supabase.ts';
 import { FOUNDER_EMAIL, isFounderEmail } from './lib/founder.ts';
@@ -350,7 +351,7 @@ function AppContent({
   );
 }
 
-export default function App() {
+function WorkspaceApp() {
   const [isDark, setIsDark] = useState<boolean>(() =>
     typeof window === 'undefined' ? false : localStorage.getItem('tokenizai-theme') === 'dark',
   );
@@ -519,4 +520,9 @@ export default function App() {
       )}
     </BrowserRouter>
   );
+}
+
+export default function App() {
+  if (window.location.pathname === '/') return <PublicHome />;
+  return <WorkspaceApp />;
 }
